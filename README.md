@@ -47,7 +47,7 @@ A meme on **Robinhood Chain**, launching on **Pons v3** and paired with tokenize
 
 - **Nice** = holds at least 250,000 $SANTA at the last snapshot and at the drop, sent none out since the last drop, and is not a contract. Weight = the smaller of the two balances.
 - **Naughty** = sold or moved any $SANTA since the last drop (burning to 0x…dEaD doesn't count).
-- Snapshots: 6 h before Door 1, then right after every drop.
+- Snapshots: 6 h before Door 1, then right after every drop. If the token launches later than that, the first drop waits until 6 h after the first snapshot.
 - Drops: Dec 18-24 at 9 PM PT (Oregon), the Big Drop Dec 25 at 9 PM PT, then Sundays at 9 PM PT.
 - 80% of the fees is the gift pot: each Nice wallet gets pot × held ÷ circulating $SANTA (max 300 wallets per drop). Shares of wallets off the list stay for the next drop. 20% is coal.
 - Enforced by the contract: split, gift size, minimum, no duplicates, 12 h between drops, no withdrawals. Applied by the elf (server key): snapshot and Naughty rules, timing, coal price limit.
@@ -64,6 +64,8 @@ A meme on **Robinhood Chain**, launching on **Pons v3** and paired with tokenize
 | SantaSack (creator-fee wallet) | `0xb840d8f4239e6Dc4A55B8f56f29FF7a2f146D555` |
 | SantaCoal | `0xc31e682F0BC9BcB99099D87fe87D4B561EBCAdd3` |
 | $SANTA | listed live on https://stocksanta.xyz/proof |
+
+Known limits: the Pons protocol owner can redirect the creator fee of any Pons launch (NVDA already in the Sack is out of its reach). Coal is a market buy, so a stolen elf key could make it buy at a bad price.
 
 Not audited. Not affiliated with Robinhood, Pons or NVIDIA. A meme, for fun.
 
