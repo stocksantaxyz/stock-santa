@@ -78,9 +78,9 @@
       if (document.activeElement !== $('ca')) $('ca').value = ca || '';
       $('caState').textContent = ca ? (s.config.pool ? 'live on Pons v3 · paired with NVDA' : 'Pons launch not confirmed yet') : 'not posted';
       $('sBurned').textContent = num(s.totals.burned);
-      $('devCheck').disabled = !ca; $('bbCheck').disabled = !ca; loadSack();
+      $('devCheck').disabled = !ca; $('bbCheck').disabled = !ca; loadSack(); loadBal();
       const h = s.history || [];
-      $('hist').innerHTML = h.length ? `<table><thead><tr><th>When</th><th>Type</th><th>Burned</th><th>Paid</th><th>Transaction</th></tr></thead><tbody>${h.map((x) => `<tr><td>${esc(new Date(x.t).toLocaleString())}</td><td>${x.kind === 'buyback' ? 'Buy back and burn' : 'Dev burn'}</td><td class="m">${num(x.burned)} ${esc(SYM)}</td><td class="m">${x.kind === 'buyback' ? num(x.spentNvda || 0, 6) + ' NVDA' : '—'}</td><td class="m">${txLink(esc(x.burnTx))}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No burns yet for this CA.</div>';
+      $('hist').innerHTML = h.length ? `<table><thead><tr><th>When</th><th>Type</th><th>Burned</th><th>Paid</th><th>Transaction</th></tr></thead><tbody>${h.map((x) => `<tr><td>${esc(new Date(x.t).toLocaleString())}</td><td>${x.kind === 'buyback' ? 'Buy back and burn' : 'Dev burn'}</td><td class="m">${num(x.burned)} ${esc(SYM)}</td><td class="m">${x.kind === 'buyback' ? (x.usd ? '$' + num(x.usd) : num(x.spentNvda || 0, 6) + ' NVDA') : '—'}</td><td class="m">${txLink(esc(x.burnTx))}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No burns yet for this CA.</div>';
       $('log').innerHTML = (s.logs || []).map((l) => `<div>${esc(new Date(l.t).toLocaleString())} · ${esc(l.text)}</div>`).join('') || '<div>Nothing yet.</div>';
       msg('topMsg', s.error ? esc(s.error) : '');
     } catch (e) { msg('topMsg', esc(e.message), 'bad'); }
@@ -106,15 +106,16 @@
       $('sSack').textContent = num(sk.nvda || 0) + ' NVDA';
       $('sNext').textContent = v.next ? v.next.label.replace('Advent door', 'Door') + ' · ' + wib(v.next.at) : '—';
       $('engineMode').textContent = v.live ? 'LIVE' : 'dry-run mode';
-      const sackLink = sk.address ? `<a href="${EXPLORER}/address/${esc(sk.address)}" target="_blank" rel="noopener">${short(sk.address)}</a>` : 'not set (SACK_KEY)';
-      $('sackQuote').innerHTML = `<div><span>Sack wallet</span><b>${sackLink}</b></div><div><span>NVDA in the sack</span><b>${num(sk.nvda || 0)}</b></div><div><span>Waiting to claim at Pons</span><b>${num(sk.claimable || 0)}</b></div><div><span>ETH for gas</span><b>${num(sk.eth || 0, 6)}</b></div><div><span>Nice / Naughty now</span><b>${v.niceCount ?? 0} / ${v.naughtyCount ?? 0}</b></div><div><span>SantaCoal</span><b>${v.coalContract ? short(v.coalContract) : 'not deployed'}</b></div><div><span>Drops done</span><b>${(v.drops || []).length}</b></div><div><span>Last snapshot</span><b>${v.snapAt ? wib(v.snapAt) : '6 h before Door 1'}</b></div>`;
+      const sackLink = sk.address ? `<a href="${EXPLORER}/address/${esc(sk.address)}" target="_blank" rel="noopener">${short(sk.address)}</a>` : 'not deployed yet';
+      $('feeWallet').textContent = sk.address || 'Not deployed yet. Do not launch before an address shows here.';
+      $('sackQuote').innerHTML = `<div><span>Sack contract</span><b>${sackLink}</b></div><div><span>NVDA in the sack</span><b>${num(sk.nvda || 0)}</b></div><div><span>Waiting to claim at Pons</span><b>${num(sk.claimable || 0)}</b></div><div><span>Elf wallet (gas)</span><b>${sk.elf ? short(sk.elf) : '—'} · ${num(sk.eth || 0, 6)} ETH</b></div><div><span>Nice / Naughty now</span><b>${v.niceCount ?? 0} / ${v.naughtyCount ?? 0}</b></div><div><span>SantaCoal</span><b>${v.coalContract ? short(v.coalContract) : 'not deployed'}</b></div><div><span>Drops done</span><b>${(v.drops || []).length}</b></div><div><span>Last snapshot</span><b>${v.snapAt ? wib(v.snapAt) : '6 h before Door 1'}</b></div>`;
     } catch (e) { msg('sackMsg', esc(e.message), 'bad'); }
   }
   $('dryBtn').addEventListener('click', async () => {
     if (busy) return; busy = true; $('dryBtn').disabled = true; msg('sackMsg', 'Dry run: reading the sack and the lists, simulating the coal…');
     try {
       const r = await api('drop-dry', {});
-      $('dryQuote').innerHTML = `<div><span>Total in the drop</span><b>${num(r.total)} NVDA</b></div><div><span>Gifts (80%)</span><b>${num(r.giftPot)} NVDA to ${r.gifts.length} wallets</b></div><div><span>Coal (20%)</span><b>${num(r.coalIn)} NVDA, about ${num((r.coal && r.coal.simulated) || 0)} SANTA burned</b></div><div><span>Nice / Naughty</span><b>${r.niceCount} / ${r.naughtyCount}</b></div>${r.coal && r.coal.note ? `<div><span>Note</span><b>${esc(r.coal.note)}</b></div>` : ''}`;
+      $('dryQuote').innerHTML = `<div><span>Total in the drop</span><b>${num(r.total)} NVDA</b></div><div><span>Gifts now</span><b>${num(r.giftPot)} NVDA to ${r.gifts.length} wallets</b></div><div><span>Stays for the next drop</span><b>${num(r.left || 0)} NVDA</b></div><div><span>Coal (20%)</span><b>${num(r.coalIn)} NVDA, about ${num((r.coal && r.coal.simulated) || 0)} SANTA burned</b></div><div><span>Nice / Naughty</span><b>${r.niceCount} / ${r.naughtyCount}</b></div>${r.coal && r.coal.note ? `<div><span>Note</span><b>${esc(r.coal.note)}</b></div>` : ''}`;
       $('dryQuote').hidden = false; msg('sackMsg', 'Preview only. Nothing was sent.', 'ok');
     } catch (e) { msg('sackMsg', esc(e.message), 'bad'); }
     finally { busy = false; $('dryBtn').disabled = false; }
@@ -122,24 +123,31 @@
   $('dropBtn').addEventListener('click', async () => {
     if (busy) return;
     if ($('dropConfirm').value.trim() !== 'DROP') { msg('sackMsg', 'Type DROP to confirm.', 'bad'); return; }
-    busy = true; $('dropBtn').disabled = true; msg('sackMsg', 'Running the drop from the Sack wallet…');
+    busy = true; $('dropBtn').disabled = true; msg('sackMsg', 'Running the drop…');
     try { const r = await api('drop-live', { confirm: 'DROP' }); msg('sackMsg', `Done. ${r.gifts.length} gifts sent, coal ${r.coal && r.coal.tx ? txLink(r.coal.tx) : 'skipped'}.`, 'ok'); loadSack(); }
     catch (e) { msg('sackMsg', esc(e.message), 'bad'); }
     finally { busy = false; $('dropBtn').disabled = false; $('dropConfirm').value = ''; }
   });
 
-  // ---------------------------------------------------------------- buy back and burn (paid in NVDA)
-  let pendingBB = null;
-  $('bbChips').addEventListener('click', (e) => { const b = e.target.closest('button[data-n]'); if (!b) return; $('nvda').value = b.dataset.n; bbQuote(); });
-  $('nvda').addEventListener('input', () => { pendingBB = null; $('bbGo').disabled = true; $('bbQuote').hidden = true; });
+  // ---------------------------------------------------------------- buy back and burn (paid in USDG from the connected wallet)
+  let pendingBB = null, balUsd = 0;
+  async function loadBal() {
+    try {
+      const b = await api('owner-balances'); balUsd = Math.floor(Number(b.usdg) * 100) / 100;
+      $('balUsd').textContent = '$' + num(balUsd); $('balEth').textContent = num(b.eth, 6); $('balSanta').textContent = num(b.santa);
+    } catch { /* shown again on the next refresh */ }
+  }
+  $('bbChips').addEventListener('click', (e) => { const b = e.target.closest('button[data-n]'); if (!b) return; $('usd').value = b.dataset.n === 'max' ? balUsd : b.dataset.n; bbQuote(); });
+  $('usd').addEventListener('input', () => { pendingBB = null; $('bbGo').disabled = true; $('bbQuote').hidden = true; });
   $('bbCheck').addEventListener('click', bbQuote);
   async function bbQuote() {
     pendingBB = null; $('bbGo').disabled = true; $('bbQuote').hidden = true; msg('bbMsg', 'Checking the pool and doing a dry run…');
     try {
-      const q = await api('owner-quote', { nvda: $('nvda').value, wallet: WALLET });
+      const q = await api('owner-quote', { usd: $('usd').value });
       pendingBB = q;
-      $('bbQuote').innerHTML = `<div><span>You pay</span><b>${num(q.nvda, 6)} NVDA</b></div><div><span>Burned (about)</span><b>${num(q.tokens)} ${esc(q.symbol)}</b></div><div><span>Route</span><b>${esc(q.route)}</b></div><div><span>Max slippage</span><b>${num(q.slippagePct)}%</b></div><div><span>Steps</span><b>${q.needsApprove ? '2 (approve NVDA, then buy and burn)' : '1 (buy and burn)'}</b></div><div><span>Dry run</span><b>passed</b></div>`;
-      $('bbQuote').hidden = false; $('bbGo').disabled = false; msg('bbMsg', '');
+      $('bbQuote').innerHTML = `<div><span>You pay</span><b>$${num(q.usd)} USDG</b></div><div><span>Burned (about)</span><b>${num(q.tokens)} ${esc(q.symbol)}</b></div><div><span>Route</span><b>${esc(q.route)}</b></div><div><span>Max slippage</span><b>${num(q.slippagePct)}%</b></div><div><span>Steps</span><b>${q.needsApprove ? '2 (approve USDG, then buy and burn)' : '1 (buy and burn)'}</b></div><div><span>Dry run</span><b>passed</b></div>`;
+      $('bbQuote').hidden = false; $('bbGo').disabled = !q.ready; if (!q.ready) pendingBB = null;
+      msg('bbMsg', q.ready ? '' : 'Preview only: the SantaCoal contract is not deployed yet. The button opens as soon as it is.');
     } catch (e) { msg('bbMsg', esc(e.message), 'bad'); }
   }
   $('bbGo').addEventListener('click', async () => {
@@ -149,7 +157,7 @@
       const acct = await activeAccount();
       if (acct.toLowerCase() !== WALLET.toLowerCase()) throw new Error(`Your wallet is on ${short(acct)}, not the owner wallet ${short(WALLET)}. Switch accounts in the wallet.`);
       if (pendingBB.needsApprove) {
-        msg('bbMsg', 'Step 1 of 2: approve NVDA for SantaCoal in your wallet…');
+        msg('bbMsg', 'Step 1 of 2: approve USDG for SantaCoal in your wallet…');
         const ah = await eth().request({ method: 'eth_sendTransaction', params: [Object.assign({ from: WALLET }, pendingBB.approveTx)] });
         msg('bbMsg', `Approval sent ${txLink(ah)}. Waiting for it to confirm…`);
         for (let i = 0; i < 40; i++) { const rc = await eth().request({ method: 'eth_getTransactionReceipt', params: [ah] }).catch(() => null); if (rc && rc.status) { if (rc.status !== '0x1') throw new Error('The approval failed on chain.'); break; } await new Promise((s) => setTimeout(s, 1500)); }
