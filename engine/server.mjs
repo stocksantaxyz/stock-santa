@@ -46,9 +46,10 @@ async function route(p, req, ip) {
   throw Object.assign(new Error('Not found.'), { status: 404 });
 }
 
+process.on('unhandledRejection', (e) => console.error('unhandled', e));      // one bad request must never stop the drops
 http.createServer(async (req, res) => {
   const ip = String(req.headers['x-real-ip'] || req.socket.remoteAddress || '');
-  const p = decodeURIComponent((req.url || '/').split('?')[0]);
+  let p; try { p = decodeURIComponent((req.url || '/').split('?')[0]); } catch { return json(res, 400, { error: 'Bad URL.' }); }   // a broken % must not stop the server
   try {
     if (p.startsWith('/api/panel/')) return json(res, 200, await route(p, req, ip));
     if (p === '/api/santa') { if (limited('pub:' + ip, 120)) return json(res, 429, { error: 'Slow down.' }); return json(res, 200, await pubCached()); }
@@ -69,8 +70,12 @@ http.createServer(async (req, res) => {
   if (process.env.SANTA_SCHEDULER !== '0') { const S = await santa(); S.startScheduler(); S.indexHolders().catch(() => {}); }
 });
 
-let prC = { at: 0, v: null };
-async function proofCached() { if (prC.v && Date.now() - prC.at < 60_000) return prC.v; prC = { at: Date.now(), v: await (await santa()).proof() }; return prC.v; }
+let prC = { at: 0, v: null }, prP = null;             // one check at a time, however many visitors
+async function proofCached() {
+  if (prC.v && Date.now() - prC.at < 60_000) return prC.v;
+  prP ||= santa().then((S) => S.proof()).then((v) => { prC = { at: Date.now(), v }; return v; }).finally(() => { prP = null; });
+  return prP;
+}
 // the public view is cached 20 s so a busy site doesn't hammer the RPC
 let pubC = { at: 0, v: null, p: null };
 async function pubCached() {

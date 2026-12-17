@@ -118,6 +118,7 @@ export async function indexHolders() {
     const logs = await logsIn(ca, [TRANSFER], s, e);
     for (const g of logs) {
       const f = lc('0x' + g.topics[1].slice(26)), t = lc('0x' + g.topics[2].slice(26)), v = BigInt(g.data);
+      if (v === 0n) continue;                                        // anyone can send a 0-token transfer "from" any wallet; it is not a sell
       st.bal[f] = (BigInt(st.bal[f] || 0) - v).toString();
       st.bal[t] = (BigInt(st.bal[t] || 0) + v).toString();
       if (t !== lc(DEAD)) st.out[f] = g.blockNumber;                 // a sell or a move: naughty until the next drop
@@ -129,8 +130,8 @@ export async function indexHolders() {
 }
 
 const codeCache = read('codecache.json', {});
-async function isContract(a) {
-  if (codeCache[a] !== undefined) return codeCache[a];
+async function isContract(a, fresh = false) {
+  if (codeCache[a] !== undefined && !(fresh && !codeCache[a])) return codeCache[a];
   const c = await again(() => provider.getCode(a)); codeCache[a] = c.length > 2 && !/^0xef0100[0-9a-f]{40}$/i.test(c); write('codecache.json', codeCache); return codeCache[a];
 }
 
@@ -230,6 +231,7 @@ export async function drop({ label, slot = null, dry = !LIVE } = {}) {
     const w = elfWallet(), elf = elfAddress();
     if (!dry && !w) throw new Error('SACK_KEY is not set, so the engine can only do dry runs.');
     if (!dry && (await provider.getBalance(elf)) < MIN_GAS) throw new Error(`The elf wallet has less than ${ethers.formatEther(MIN_GAS)} ETH for gas. Top it up; the drop keeps retrying for 24 hours.`);
+    if (!dry && !slot) { const n = nextDrop(); if (n && n.at - Date.now() < 12 * 3_600_000) throw new Error(`"${n.label}" is less than 12 hours away, and the Sack allows one drop per 12 hours. A manual drop now would delay it.`); }
     if (!dry) await linkToken(l, w);
     const rec = { n: read('drops.json', []).length + 1, label: label || 'Drop', slot, at: new Date().toISOString(), dry, tx: null, gifts: [], coal: null };
     const sk = await sack();
@@ -238,7 +240,9 @@ export async function drop({ label, slot = null, dry = !LIVE } = {}) {
     // 1. the Nice list, capped at what each wallet holds right now, sorted by address (the contract checks all of it again)
     const L = await lists();
     rec.block = L.indexedTo; rec.niceCount = L.nice.length; rec.naughtyCount = L.naughty.length;
-    const top = L.nice.slice(0, MAX_RECIPIENTS), now = await balancesOf(l.ca, top.map((h) => h.a));
+    const top = [];                                                // a listed address can turn into a contract later, and the Sack would refuse the whole list
+    for (let i = 0; i < Math.min(L.nice.length, MAX_RECIPIENTS); i += 25) { const part = L.nice.slice(i, Math.min(i + 25, MAX_RECIPIENTS)); const ok = await Promise.all(part.map((h) => isContract(h.a, true))); top.push(...part.filter((_, j) => !ok[j])); }
+    const now = await balancesOf(l.ca, top.map((h) => h.a));
     const nice = top.map((h, i) => ({ a: h.a, bal: now[i] < h.bal ? now[i] : h.bal })).filter((h) => h.bal >= MIN_HOLD);
     nice.sort((x, y) => (BigInt(x.a) < BigInt(y.a) ? -1 : 1));
     const args = [nice.map((h) => ethers.getAddress(h.a)), nice.map((h) => h.bal)];
@@ -287,7 +291,28 @@ export function schedule(year = 2026) {
   return s;
 }
 // a scheduled door counts as done once a live drop recorded its slot (the scheduled time), so a late drop never repeats
-export const nextDrop = () => { const done = new Set(read('drops.json', []).map((d) => d.slot).filter(Boolean)); return schedule().find((x) => x.at > Date.now() - 86_400_000 && !done.has(new Date(x.at).toISOString())) || null; };
+const WAIT = 6 * 3_600_000;          // the first drop never comes sooner than 6 h after the first snapshot, also when the launch is late
+const firstAt = (nx) => { const s = read('holders.json', null); return nx && s?.snapAt && s.ca === tokenCa() && !read('drops.json', []).length ? Math.max(nx.at, Date.parse(s.snapAt) + WAIT) : nx?.at; };
+
+/** Finds drops the contract did but drops.json misses (the server stopped between the transaction and the save). */
+export async function syncDrops() {
+  if (!sackAddress() || !tokenCa()) return 0;
+  const n = Number(await again(() => sackContract().drops())), all = read('drops.json', []), have = new Set(all.map((d) => lc(d.tx)).filter(Boolean));
+  if (have.size >= n) return 0;
+  const st = read('holders.json', null), head = await again(() => provider.getBlockNumber()), T = (e) => SACK_I.getEvent(e).topicHash;
+  const logs = await logsIn(sackAddress(), [[T('Dropped'), T('Coal'), T('Gift')]], st?.from || 0, head), P = logs.map((g) => ({ g, e: SACK_I.parseLog(g) })), U = (v) => ethers.formatUnits(v, 18);
+  let added = 0;
+  for (const { g, e } of P.filter((x) => x.e.name === 'Dropped' && !have.has(lc(x.g.transactionHash)))) {
+    const ms = (await again(() => provider.getBlock(g.blockNumber))).timestamp * 1000, done = new Set(all.map((d) => d.slot)), s = schedule().filter((x) => x.at <= ms && ms < x.at + 86_400_000 && !done.has(new Date(x.at).toISOString())).at(-1);
+    const gifts = P.filter((x) => x.e.name === 'Gift' && x.g.transactionHash === g.transactionHash).map(({ e: i }) => ({ a: i.args.to, nvda: U(i.args.nvda), santa: U(i.args.santaHeld), tx: g.transactionHash }));
+    const next = P.find((x) => x.e.name === 'Dropped' && x.g.blockNumber > g.blockNumber)?.g.blockNumber || Infinity, c = P.find((x) => x.e.name === 'Coal' && x.g.blockNumber >= g.blockNumber && x.g.blockNumber < next);
+    all.push({ n: all.length + 1, label: s?.label || 'Manual drop', slot: s ? new Date(s.at).toISOString() : null, at: new Date(ms).toISOString(), dry: false, tx: g.transactionHash, block: g.blockNumber - 1, total: U(e.args.nvda + e.args.leftForNext + (c?.e.args.nvda || 0n)), giftPot: U(e.args.nvda), left: U(e.args.leftForNext), gifts, niceCount: gifts.length, naughtyCount: null, coal: c ? { nvda: U(c.e.args.nvda), burned: U(c.e.args.santaBurned), tx: c.g.transactionHash, note: '' } : { nvda: '0', burned: null, tx: null, note: 'coal waits for the next drop' }, recovered: true });
+    added++; log('drop found on chain and saved', g.transactionHash);
+  }
+  if (added) { write('drops.json', all); await takeSnapshot('after ' + all.at(-1).label); }
+  return added;
+}
+export const nextDrop = () => { const done = new Set(read('drops.json', []).map((d) => d.slot).filter(Boolean)); return schedule().find((x) => x.at > Date.now() - (tokenCa() ? 86_400_000 : 0) && !done.has(new Date(x.at).toISOString())) || null; };
 
 let ticking = false;
 export function startScheduler() {
@@ -296,9 +321,10 @@ export function startScheduler() {
     try {
       const st = await indexHolders();
       if (LIVE && elfWallet() && sackAddress()) { const l = await launch(); if (l && lc(l.feeRecipient) === lc(sackAddress())) await linkToken(l, elfWallet()); }
+      await syncDrops();
       const nx = nextDrop();
       if (st && !st.snap && nx && Date.now() >= nx.at - 6 * 3_600_000) await takeSnapshot('6 h before ' + nx.label);
-      if (nx && Date.now() >= nx.at && Date.now() < nx.at + 86_400_000) await drop({ label: nx.label, slot: new Date(nx.at).toISOString() });
+      if (nx && Date.now() >= firstAt(nx) && Date.now() < nx.at + 86_400_000) await drop({ label: nx.label, slot: new Date(nx.at).toISOString() });
     } catch (e) { log('tick error', e.message); } finally { ticking = false; }
   }, 60_000);
 }
@@ -307,7 +333,7 @@ export function startScheduler() {
 const short = (a) => a.slice(0, 6) + '…' + a.slice(-4);
 export async function publicView() {
   const ca = tokenCa(), nx = nextDrop();
-  const out = { ca, nvda: NVDA, coalContract: coalAddress(), live: LIVE, minHold: ethers.formatUnits(MIN_HOLD, 18), coalPct: Number(COAL_BPS) / 100, next: nx && { label: nx.label, at: new Date(nx.at).toISOString() }, schedule: schedule().slice(0, 8).map((x) => ({ label: x.label, at: new Date(x.at).toISOString() })) };
+  const out = { ca, nvda: NVDA, coalContract: coalAddress(), live: LIVE, minHold: ethers.formatUnits(MIN_HOLD, 18), coalPct: Number(COAL_BPS) / 100, next: nx && { label: nx.label, at: new Date(firstAt(nx)).toISOString() }, schedule: schedule().slice(0, 8).map((x) => ({ label: x.label, at: new Date(x.at).toISOString() })) };
   out.sack = await sack().catch(() => null);
   out.drops = read('drops.json', []).slice(-20).reverse().map((d) => ({ n: d.n, label: d.label, at: d.at, total: d.total, giftPot: d.giftPot, gifts: d.gifts.length, nice: d.niceCount, naughty: d.naughtyCount, claimTx: d.claimTx, coal: d.coal, tx: d.tx, left: d.left, top: d.gifts.slice(0, 10).map((g) => ({ a: short(g.a), nvda: g.nvda, tx: g.tx })) }));
   if (ca) { const L = await lists({ cached: true }).catch(() => null); if (L) { out.nice = L.nice.slice(0, 40).map((h) => ({ a: short(h.a), santa: ethers.formatUnits(h.bal, 18) })); out.naughty = L.naughty.slice(0, 40).map((h) => ({ a: short(h.a) })); out.niceCount = L.nice.length; out.naughtyCount = L.naughty.length; out.snapAt = L.snapAt; } }
@@ -370,14 +396,14 @@ export async function proof() {
   if (!l) add('devbag', 'The dev bag is burned', 'at-launch', 'Right after launch the deployer sends its whole balance to 0x…dEaD; the tx is linked on the Home page.');
   else { const bal = await again(() => new ethers.Contract(ca, ERC20, provider).balanceOf(l.deployer)); add('devbag', 'The dev bag is burned', bal === 0n ? 'live' : 'fail', 'Deployer ' + l.deployer + ' holds ' + ethers.formatUnits(bal, 18) + ' $SANTA', EXP + '/address/' + l.deployer); }
   // 7 drops
-  const drops = read('drops.json', []);
+  const drops = read('drops.json', []).filter((d) => d.tx);         // a door with an empty Sack is not a drop
   if (!drops.length) add('drops', '80% of the fees go to holders as gifts, 20% is burned as coal', ca ? 'pending' : 'at-launch', 'First drop: ' + (nextDrop() ? new Date(nextDrop().at).toISOString() : '—') + ' (9 PM PT). Every gift and burn will be listed with its transaction.');
   else { const last = drops.at(-1), sent = last.gifts.filter((g) => g.tx).length; add('drops', '80% of the fees go to holders as gifts, 20% is burned as coal', 'live', drops.length + ' drops done. Last: ' + last.label + ', ' + last.giftPot + ' NVDA to ' + sent + ' wallets, coal ' + (last.coal?.burned || 0) + ' $SANTA.', last.coal?.tx ? EXP + '/tx/' + last.coal.tx : (last.gifts.find((g) => g.tx) ? EXP + '/tx/' + last.gifts.find((g) => g.tx).tx : null)); }
   // 8 anti-snipe
   const st = read('holders.json', null);
   add('snapshot', 'Gifts are weighted by the smaller of the balance at the last snapshot and at the drop', ca ? (st?.snapAt ? 'live' : 'pending') : 'at-launch', st?.snapAt ? 'Last snapshot ' + st.snapAt + ' at block ' + st.snapBlock + ' (' + Object.keys(st.snap || {}).length + ' wallets).' : 'Taken 6 h before Door 1, then right after every drop.');
   // 9 open source
-const gh = await repoHas();
+  const gh = await repoHas();
   add('source', 'The engine, the site and both contracts are open source', gh ? 'live' : 'pending', gh ? 'SantaSack.sol and SantaCoal.sol in the public repository are identical to the ones this engine uses.' : 'Both contract sources are served here (/contracts/SantaSack.sol, /contracts/SantaCoal.sol). The public repository is being updated to this version.', SRC || '/contracts/SantaSack.sol');
   const live = out.filter((x) => x.status === 'live').length;
   return { checkedAt: new Date().toISOString(), live, total: out.length, claims: out };

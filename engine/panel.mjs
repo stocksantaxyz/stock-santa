@@ -106,7 +106,7 @@ export async function launchOf(token) {
   const t = ethers.getAddress(token), q = ethers.getAddress(l.pairToken);
   const [c0, c1] = q.toLowerCase() < t.toLowerCase() ? [q, t] : [t, q];
   const key = { currency0: c0, currency1: c1, fee: Number(l.poolFee), tickSpacing: Number(l.tickSpacing), hooks: hook };
-  return { pairToken: l.pairToken, deployer: l.deployer, feeRecipient: l.creatorFeeRecipient, key, poolId: poolIdOf(key) };
+  return { pairToken: l.pairToken, deployer: l.deployer, feeRecipient: l.creatorFeeRecipient, buyback: l.buybackEnabled, key, poolId: poolIdOf(key) };
 }
 // ---------------------------------------------------------------- the CA on the site
 export const tokenConfig = () => ({ ca: '', symbol: SYMBOL, pool: null, ...read('token.json', {}) });
@@ -140,6 +140,7 @@ export async function saveToken({ ca }) {
     else if (l.pairToken.toLowerCase() !== '0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec') warns.push(`This launch is paired with ${l.pairToken}, not tokenized NVDA, so Santa's Sack drops will not run for it.`);
     const sk = process.env.SANTA_SACK || '';
     if (l && sk && lc(l.feeRecipient) !== lc(sk)) warns.push(`This launch pays its creator fees to ${l.feeRecipient}, not to Santa's Sack ${sk}. Gifts can't run for it.`);
+    if (l?.buyback) warns.push('Pons buyback is ON for this launch, so part of the creator fee buys tokens instead of filling the Sack.');
     if (addr !== out.ca) out.at = new Date().toISOString();
     out.ca = addr; out.pool = l ? { poolId: l.poolId, hooks: l.key.hooks } : null;
   }
