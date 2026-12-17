@@ -14,7 +14,9 @@
 
 Santa stopped giving toys. He gives NVDA now.
 
-A meme on **Robinhood Chain**, launched on **Pons v3** and paired with tokenized **NVDA**. Every trade pays a creator fee in NVDA into **Santa's Sack**; each drop gifts 80% of it to the **Nice list** and burns 20% as **coal**.
+A meme on **Robinhood Chain**, launching on **Pons v3** and paired with tokenized **NVDA**. Every trade pays a creator fee in NVDA into **Santa's Sack**, a contract with no withdraw function. 80% is the gift pot for the **Nice list**, 20% is burned as **coal**.
+
+> Status: both contracts are deployed and source-verified (Sourcify, exact match). The token is not launched yet. Live status of every claim: https://stocksanta.xyz/proof
 
 - Site: https://stocksanta.xyz
 - X: https://x.com/stocksantaxyz
@@ -33,11 +35,13 @@ A meme on **Robinhood Chain**, launched on **Pons v3** and paired with tokenized
 
 | Path | What it is |
 |---|---|
-| `contracts/SantaCoal.sol` | Coal: swaps NVDA for $SANTA directly on the Uniswap v4 PoolManager and sends every token to `0x…dEaD`. No owner, no storage, no upgrade. Compiled with solc 0.8.26, optimizer 200 runs, evm cancun (`SantaCoal.metadata.json`). |
-| `engine/santa.mjs` | The drop engine: indexes $SANTA holders from Transfer logs, takes snapshots, splits Nice / Naughty, claims the creator fees (NVDA) from the Pons fee escrow, sends the gifts, runs the coal swap, and serves `/proof`. |
-| `engine/panel.mjs`, `engine/owner/` | Owner panel: wallet-signature login, post the CA, dev burn, buy back and burn (NVDA → SantaCoal → 0x…dEaD). The server never holds the owner's key. |
+| `contracts/SantaSack.sol` | The creator-fee wallet. No withdraw, no owner, no upgrade. `drop()` pays each listed wallet `gift pot x held / circulating`, `coal()` burns. The elf key can start a drop but can't raise a share or take NVDA out. solc 0.8.26, viaIR, 200 runs, evm cancun. |
+| `contracts/SantaCoal.sol` | Coal: swaps NVDA for $SANTA directly on the Uniswap v4 PoolManager and sends every token to `0x…dEaD`. `coalWith` does the same paid in USDG (USDG → NVDA on Uniswap v3 first). No owner, no storage, no upgrade. Compiled with solc 0.8.26, optimizer 200 runs, evm cancun (`SantaCoal.metadata.json`). |
+| `engine/santa.mjs` | The drop engine: indexes $SANTA holders from Transfer logs, takes snapshots, splits Nice / Naughty, starts the drop and the coal on the SantaSack contract, and serves `/proof`. |
+| `engine/panel.mjs`, `engine/owner/` | Owner panel: wallet-signature login, post the CA, dev burn, buy back and burn paid in USDG from the owner's wallet (USDG → NVDA → $SANTA → 0x…dEaD). The server never holds the owner's key. |
 | `engine/server.mjs` | HTTP API for the site: `/api/santa`, `/api/santa/holder`, `/api/proof`, `/api/burns`, the owner panel and the drop scheduler. |
 | `site/` | The static site (no build step). |
+| `test/` | Tests that run both contracts and the engine against live Robinhood Chain state with `eth_simulateV1`, without sending anything. Copy them into `engine/` to run. |
 
 ## Rules (as coded)
 
@@ -45,7 +49,8 @@ A meme on **Robinhood Chain**, launched on **Pons v3** and paired with tokenized
 - **Naughty** = sold or moved any $SANTA since the last drop (burning to 0x…dEaD doesn't count).
 - Snapshots: 6 h before Door 1, then right after every drop.
 - Drops: Dec 18-24 at 9 PM PT (Oregon), the Big Drop Dec 25 at 9 PM PT, then Sundays at 9 PM PT.
-- 80% of the sack is gifted pro rata (max 300 wallets, gifts below 0.000001 NVDA skipped), 20% is coal.
+- 80% of the fees is the gift pot: each Nice wallet gets pot × held ÷ circulating $SANTA (max 300 wallets per drop). Shares of wallets off the list stay for the next drop. 20% is coal.
+- Enforced by the contract: split, gift size, minimum, no duplicates, 12 h between drops, no withdrawals. Applied by the elf (server key): snapshot and Naughty rules, timing, coal price limit.
 
 ## Addresses
 
@@ -55,8 +60,10 @@ A meme on **Robinhood Chain**, launched on **Pons v3** and paired with tokenized
 | Pons v3 factory | `0x134216dE473810945cD63d6c874e7a5c42E64ced` |
 | Pons fee escrow | `0xbb7cfc31ce0f041d8c63c6a21d8c1076e29ee95c` |
 | Uniswap v4 PoolManager | `0x8366a39CC670B4001A1121B8F6A443A643e40951` |
-| Santa's Sack | `0xAC29eb99D0cc8177508dC2bb9093511EAA3A46E3` |
-| $SANTA, SantaCoal | listed live on https://stocksanta.xyz/proof |
+| Elf wallet (gas, starts drops) | `0xAC29eb99D0cc8177508dC2bb9093511EAA3A46E3` |
+| SantaSack (creator-fee wallet) | `0xb840d8f4239e6Dc4A55B8f56f29FF7a2f146D555` |
+| SantaCoal | `0xc31e682F0BC9BcB99099D87fe87D4B561EBCAdd3` |
+| $SANTA | listed live on https://stocksanta.xyz/proof |
 
 Not audited. Not affiliated with Robinhood, Pons or NVIDIA. A meme, for fun.
 
