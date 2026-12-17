@@ -96,7 +96,7 @@
     if (v.snapAt) $('snapAt').textContent = wib(v.snapAt);
     if (v.minHold) $('minHold').textContent = num(v.minHold, 0);
     const sk = v.sack || {};
-    countTo($('sackNvda'), Number(sk.nvda || 0)); $('sackClaim').textContent = num(sk.claimable || 0, 4) + ' NVDA';
+    countTo($('sackNvda'), Number(sk.nvda || 0)); $('sackClaim').textContent = num(Number(sk.claimable || 0) + Number(sk.atPons || 0), 4) + ' NVDA';
     if (sk.address) { $('sackLink').textContent = short(sk.address); $('sackLink').href = addr(sk.address); $('fSack').textContent = short(sk.address); $('fSack').href = addr(sk.address); }
     if (v.nvda) { $('fNvda').textContent = 'NVDA ' + short(v.nvda); $('fNvda').href = addr(v.nvda); }
     if (v.coalContract) { $('fCoal').textContent = short(v.coalContract); $('fCoal').href = addr(v.coalContract); }
