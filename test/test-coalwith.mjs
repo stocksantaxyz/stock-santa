@@ -1,0 +1,20 @@
+// Dry-run tests of SantaCoal.coalWith (USDG -> NVDA -> token -> dead) on a live NVDA-paired Pons token. Nothing is sent.
+import { ethers } from 'ethers'; import fs from 'node:fs';
+const p = new ethers.JsonRpcProvider(process.env.PANEL_RPC, 4663, { staticNetwork: true, cacheTimeout: -1 }), [W, TOK, hook, fee, ts] = process.argv.slice(2);
+const C = '0x00000000000000000000000000000000c0a1c0a1', N = '0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec', U = '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168', POOL = '0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3', WPOOL = '0x62AB521f71431f78ac374CdbadC6cda3c8916b6C', DEAD = '0x000000000000000000000000000000000000dEaD';
+const J = JSON.parse(fs.readFileSync(new URL('../contracts/SantaCoal.json', import.meta.url))), I = new ethers.Interface(J.abi), E = new ethers.Interface(['function approve(address,uint256)', 'function balanceOf(address) view returns (uint256)']);
+const key = N < TOK.toLowerCase() ? [N, TOK, fee, ts, hook] : [TOK, N, fee, ts, hook], amt = 50_000000n;
+const run = async (...calls) => (await p.send('eth_simulateV1', [{ blockStateCalls: [{ calls }] }, 'latest']))[0].calls;
+const c = (to, data, from = W) => ({ from, to, data, gas: '0x2dc6c0' }), bal = (t, a) => c(t, E.encodeFunctionData('balanceOf', [a])), cw = (pool, quote, pay, a, min) => c(C, I.encodeFunctionData('coalWith', [pool, key, quote, pay, a, min])), ap = (n) => c(U, E.encodeFunctionData('approve', [C, n]));
+const ok = (x, m, e = '') => console.log(x ? 'PASS' : 'FAIL', m, e), B = (x) => BigInt(x.returnData);
+let r = await run(bal(U, W), bal(TOK, DEAD), ap(amt), cw(POOL, N, U, amt, 0n), bal(U, W), bal(TOK, DEAD), bal(U, C), bal(N, C), bal(TOK, C));
+ok(r[3].status === '0x1', '$50 buyback runs', r[3].error?.message || 'gas ' + parseInt(r[3].gasUsed)); const out = r[3].status === '0x1' ? B(r[3]) : 0n;
+ok(B(r[0]) - B(r[4]) === amt, 'exactly $50 left the wallet'); ok(out > 0n && B(r[5]) - B(r[1]) === out, 'returned amount = what reached 0xdEaD', ethers.formatUnits(out, 18)); ok(B(r[6]) === 0n && B(r[7]) === 0n && B(r[8]) === 0n, 'contract keeps nothing');
+r = await run(ap(amt), cw(POOL, N, U, amt, out * 2n), bal(U, W)); ok(r[1].status === '0x0' && B(r[2]) === 300_000000n, 'price protection cancels and the $300 stay');
+r = await run(cw(POOL, N, U, amt, 0n)); ok(r[0].status === '0x0', 'no approval, no buy');
+r = await run(ap(amt), cw(WPOOL, N, U, amt, 0n)); ok(r[1].status === '0x0', 'wrong v3 pool refused');
+r = await run(ap(amt), cw(POOL, U, U, amt, 0n)); ok(r[1].status === '0x0', 'wrong quote refused');
+r = await run(ap(amt), c(C, I.encodeFunctionData('uniswapV3SwapCallback', [1n, 0n, ethers.AbiCoder.defaultAbiCoder().encode(['address'], [U])]), DEAD)); ok(r[1].status === '0x0', 'stranger cannot call the payment callback');
+r = await run(ap(amt), c(C, I.encodeFunctionData('coalWith', [POOL, key, N, U, amt, 0n]), '0x1111111111111111111111111111111111111111')); ok(r[1].status === '0x0', "a stranger cannot spend the owner's approval");
+r = await run(ap(300_000000n), cw(POOL, N, U, 100_000000n, 0n), cw(POOL, N, U, 100_000000n, 0n)); ok(r[1].status === '0x1' && r[2].status === '0x1', 'two buybacks in a row');
+const nv = new ethers.Interface(['function approve(address,uint256)']), WH = WPOOL; r = await run(c(N, nv.encodeFunctionData('approve', [C, 10n ** 17n]), WH), c(C, I.encodeFunctionData('coal', [key, N, 10n ** 17n, 0n]), WH)); ok(r[1].status === '0x1' && B(r[1]) > 0n, "Santa's own NVDA coal still works", r[1].error?.message || '');
