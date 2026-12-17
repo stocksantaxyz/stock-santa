@@ -7,18 +7,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { ethers } from 'ethers';
-// Pons v3 factory, Uniswap v4 PoolManager and the Pons Universal Router on Robinhood Chain (same route as the live MISTKEEP panel)
+// Pons v3 factory and Uniswap v4 PoolManager on Robinhood Chain
 const FACTORY = '0x134216dE473810945cD63d6c874e7a5c42E64ced';
 const POOL_MANAGER = '0x8366a39CC670B4001A1121B8F6A443A643e40951';
-const ROUTER = '0x8876789976dEcBfCbBbe364623C63652db8C0904';
 const DEAD = '0x000000000000000000000000000000000000dEaD';
 const FACTORY_ABI = [
   'function getLaunchedToken(address token) view returns (tuple(address token, address curve, address deployer, address creatorFeeRecipient, address pairToken, uint256 graduationThreshold, uint24 poolFee, int24 tickSpacing, uint16 creatorTaxBps, bool buybackEnabled, uint8 phase, uint256 sweptQuote, uint256 sweptTokens, uint256 sweptAt, bool exists))',
   'function hookOf(address token) view returns (address)',
-];
-const HOOK_ABI = [
-  'function launches(bytes32 poolId) view returns (bool registered, bool memecoinIsCurrency0, address memecoin, address quoteToken, address creator, address buybackCreatorRecipient, uint16 creatorTaxBps, uint16 protocolFeeShareBps, uint16 buybackBurnBps, uint16 hookFeeBps, uint16 maxInternalPriceImpactBps, bool buybackEnabled, uint64 buybackVestingSeconds)',
-  'function currentSnipeTaxBps(bytes32 poolId, bool zeroForOne) view returns (uint256)',
 ];
 
 const DIR = process.env.PANEL_DIR || process.env.SANTA_DIR || '/var/lib/stocksanta';
@@ -33,7 +28,7 @@ const RPC = process.env.PANEL_RPC || 'https://rpc.mainnet.chain.robinhood.com';
 const provider = new ethers.JsonRpcProvider(RPC, 4663, { staticNetwork: true, cacheTimeout: -1, pollingInterval: 500 });
 export const EXPLORER = 'https://robinhoodchain.blockscout.com';
 const BPS = 10_000n, SLIPPAGE_BPS = 500n;
-const MAX_USD = Number(process.env.BURN_MAX_USD || 500);
+const MAX_USD = Number(process.env.BURN_MAX_USD || 5000);
 const ERC20 = ['function balanceOf(address) view returns (uint256)', 'function transfer(address to, uint256 amount) returns (bool)', 'function symbol() view returns (string)', 'function decimals() view returns (uint8)'];
 const isAddr = (a) => /^0x[0-9a-fA-F]{40}$/.test(String(a || ''));
 const lc = (a) => String(a || '').toLowerCase();
@@ -45,7 +40,7 @@ const short = (a) => a.slice(0, 6) + '…' + a.slice(-4);
 async function again(fn, tries = 5) {
   for (let i = 1; ; i++) {
     try { return await fn(); } catch (e) {
-      if (['CALL_EXCEPTION', 'INSUFFICIENT_FUNDS'].includes(e.code)) throw e;
+      if (!/429|too many|rate/i.test(String(e.info?.error?.message || '')) && ['CALL_EXCEPTION', 'INSUFFICIENT_FUNDS'].includes(e.code)) throw e;
       if (i >= tries) throw new Error(`Robinhood Chain's RPC is busy (${e.shortMessage || e.message}). Try again in a minute.`);
       await new Promise((r) => setTimeout(r, 1200 * i));
     }
@@ -97,16 +92,6 @@ const sameCa = (a, b) => !!a && !!b && lc(a) === lc(b);
 const doneFor = (ca) => history().filter((h) => h.status === 'done' && +h.burned > 0 && sameCa(h.ca, ca));
 function record(entry) { const h = history(); h.unshift({ id: crypto.randomBytes(5).toString('hex'), t: new Date().toISOString(), ca: tokenConfig().ca, ...entry }); write('history.json', h.slice(0, 500)); return h[0]; }
 
-// ---------------------------------------------------------------- ETH price
-let ethUsdCache = { at: 0, v: 0 };
-async function ethUsd() {
-  if (Date.now() - ethUsdCache.at < 60_000 && ethUsdCache.v) return ethUsdCache.v;
-  for (const [url, pick] of [['https://api.coinbase.com/v2/prices/ETH-USD/spot', (j) => +j.data.amount], ['https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd', (j) => +j.ethereum.usd]]) {
-    try { const v = pick(await (await fetch(url, { signal: AbortSignal.timeout(6000) })).json()); if (v > 0) { ethUsdCache = { at: Date.now(), v }; return v; } } catch { /* next source */ }
-  }
-  if (ethUsdCache.v) return ethUsdCache.v;
-  throw new Error('Could not read the ETH price. Try again in a minute.');
-}
 const usdIn = (v) => { const n = Number(String(v ?? '').trim().replace(/^\$/, '').replace(',', '.')); if (!(n > 0)) throw new Error('Enter an amount in dollars, for example 10.'); return n; };
 
 // ---------------------------------------------------------------- Pons v3 pool
@@ -121,16 +106,8 @@ export async function launchOf(token) {
   const t = ethers.getAddress(token), q = ethers.getAddress(l.pairToken);
   const [c0, c1] = q.toLowerCase() < t.toLowerCase() ? [q, t] : [t, q];
   const key = { currency0: c0, currency1: c1, fee: Number(l.poolFee), tickSpacing: Number(l.tickSpacing), hooks: hook };
-  return { pairToken: l.pairToken, deployer: l.deployer, key, poolId: poolIdOf(key) };
+  return { pairToken: l.pairToken, deployer: l.deployer, feeRecipient: l.creatorFeeRecipient, key, poolId: poolIdOf(key) };
 }
-/** Universal Router V4_SWAP: SWAP_EXACT_IN_SINGLE, SETTLE_ALL (pay ETH), TAKE (every token bought goes straight to 0x…dEaD). */
-function buyToDead(key, amountIn, min) {
-  const k = [key.currency0, key.currency1, key.fee, key.tickSpacing, key.hooks];
-  const swap = coder.encode(['tuple(tuple(address,address,uint24,int24,address),bool,uint128,uint128,bytes)'], [[k, true, amountIn, min, '0x']]);
-  const input = coder.encode(['bytes', 'bytes[]'], ['0x060c0e', [swap, coder.encode(['address', 'uint256'], [ethers.ZeroAddress, amountIn]), coder.encode(['address', 'address', 'uint256'], [key.currency1, DEAD, 0n])]]);
-  return new ethers.Interface(['function execute(bytes commands, bytes[] inputs, uint256 deadline) payable']).encodeFunctionData('execute', ['0x10', [input], Math.floor(Date.now() / 1000) + 600]);
-}
-
 // ---------------------------------------------------------------- the CA on the site
 export const tokenConfig = () => ({ ca: '', symbol: SYMBOL, pool: null, ...read('token.json', {}) });
 function siteWrite(f, s) { const p = path.join(SITE, f), tmp = `${p}.panel.tmp`; fs.writeFileSync(tmp, s); fs.chmodSync(tmp, 0o644); fs.renameSync(tmp, p); }
@@ -161,6 +138,8 @@ export async function saveToken({ ca }) {
     if (l === undefined) warns.push('The chain was slow, so the Pons launch was not checked yet; it is looked up again on the first buyback.');
     else if (!l) warns.push('The Pons v3 factory has no launch for this address, so Buy back and burn will not work for it.');
     else if (l.pairToken.toLowerCase() !== '0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec') warns.push(`This launch is paired with ${l.pairToken}, not tokenized NVDA, so Santa's Sack drops will not run for it.`);
+    const sk = process.env.SANTA_SACK || '';
+    if (l && sk && lc(l.feeRecipient) !== lc(sk)) warns.push(`This launch pays its creator fees to ${l.feeRecipient}, not to Santa's Sack ${sk}. Gifts can't run for it.`);
     if (addr !== out.ca) out.at = new Date().toISOString();
     out.ca = addr; out.pool = l ? { poolId: l.poolId, hooks: l.key.hooks } : null;
   }
@@ -171,84 +150,63 @@ export async function saveToken({ ca }) {
 }
 
 // ---------------------------------------------------------------- buy back and burn
-/** Runs the transaction on the latest block (ETH lent to the wallet) and returns { ok, toDead, gas, error }. */
-async function simulate(from, to, data, value, token) {
-  try {
-    const r = await provider.send('eth_simulateV1', [{ blockStateCalls: [{ stateOverrides: { [from]: { balance: hex(value + 10n ** 18n) } }, calls: [{ from, to, data, value: hex(value) }] }] }, 'latest']);
-    const c = r?.[0]?.calls?.[0]; if (!c) return null;
-    const toDead = (c.logs || []).filter((g) => lc(g.address) === lc(token) && g.topics[0] === TRANSFER && isDead(g.topics[2])).reduce((a, g) => a + BigInt(g.data), 0n);
-    return { ok: c.status === '0x1', toDead, gas: BigInt(c.gasUsed || 0), error: c.error?.message ? String(c.error.message).slice(0, 160) : '' };
-  } catch { return null; }
-}
-/** A buy on the Pons pool, paid in ETH, whose tokens all go to 0x…dEaD in the same transaction; for the owner's wallet to sign. */
-async function ownerBuyQuoteEth(usdRaw, wallet) { // unused: this launch is paired with NVDA, see ownerBuyQuote below
-  const cfg = tokenConfig(); if (!ethers.isAddress(cfg.ca)) throw new Error('Post the CA first.');
-  if (!isAddr(wallet)) throw new Error('Connect the owner wallet first.');
-  const usd = usdIn(usdRaw); if (usd > MAX_USD) throw new Error(`At most $${MAX_USD} per buy and burn.`);
-  const token = ethers.getAddress(cfg.ca), from = ethers.getAddress(wallet);
-  const l = await again(() => launchOf(token));
-  if (!l) throw new Error('The Pons v3 factory has no launch for this CA.');
-  if (l.pairToken !== ethers.ZeroAddress) throw new Error('Only launches paired with native ETH are supported.');
-  const hook = new ethers.Contract(l.key.hooks, HOOK_ABI, provider);
-  const [info, snipe] = await Promise.all([again(() => hook.launches(l.poolId)), again(() => hook.currentSnipeTaxBps(l.poolId, true)).catch(() => 0n)]);
-  const feeBps = BigInt(info.hookFeeBps) + BigInt(info.creatorTaxBps) + BigInt(snipe);
-  const price = await ethUsd(), value = ethers.parseEther((usd / price).toFixed(18));
-  const sim = await simulate(from, ROUTER, buyToDead(l.key, value, 0n), value, token);
-  if (!sim) throw new Error('The dry run is not available right now, so nothing was prepared. Try again in a minute.');
-  if (!sim.ok) throw new Error('The buy would fail right now' + (sim.error ? ': ' + sim.error : '.') + ' Try a smaller amount.');
-  if (!sim.toDead) throw new Error('The dry run sent no tokens to 0x…dEaD, so nothing would burn.');
-  const min = (sim.toDead * (BPS - SLIPPAGE_BPS)) / BPS;
-  const gas = (sim.gas * 13n) / 10n + 30_000n;
-  return {
-    usd, ethUsd: price, eth: ethers.formatEther(value), tokens: ethers.formatUnits(sim.toDead, 18), symbol: SYMBOL, slippagePct: Number(SLIPPAGE_BPS) / 100, feePct: Number(feeBps) / 100,
-    route: 'ETH → CLAUDOG (Pons v3 pool) → 0x…dEaD', checked: true,
-    tx: { to: ROUTER, value: hex(value), data: buyToDead(l.key, value, min), gas: hex(gas) },
-  };
-}
 /** The dev burn: every token the owner's wallet holds, sent to 0x…dEaD with one transfer. */
 export async function ownerDevBurnTx(wallet) {
   const cfg = tokenConfig(); if (!ethers.isAddress(cfg.ca)) throw new Error('Post the CA first.');
   if (!isAddr(wallet)) throw new Error('Connect the owner wallet first.');
   const token = ethers.getAddress(cfg.ca), from = ethers.getAddress(wallet);
   const bal = await again(() => new ethers.Contract(token, ERC20, provider).balanceOf(from));
-  if (!bal) throw new Error(`This wallet holds 0 ${SYMBOL}. On Pons the creator only holds tokens after a dev buy (and this launch's dev buy is already burned). There is nothing to burn here; use Buy back and burn instead.`);
+  if (!bal) throw new Error(`This wallet holds 0 ${SYMBOL}. Switch to the wallet that made the dev buy, or use Buy back and burn with dollars instead.`);
   const data = new ethers.Interface(ERC20).encodeFunctionData('transfer', [DEAD, bal]);
   let gas; try { gas = hex(((await provider.estimateGas({ from, to: token, data })) * 13n) / 10n); } catch { /* wallet estimates */ }
   return { symbol: SYMBOL, amount: ethers.formatUnits(bal, 18), tx: { to: token, value: '0x0', data, ...(gas ? { gas } : {}) } };
 }
-// ---------------------------------------------------------------- buy back and burn, paid in NVDA through SantaCoal
+// ---------------------------------------------------------------- buy back and burn, paid in dollars (USDG) from the connected wallet
 const NVDA = '0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec';
+const USDG = '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168';                 // 6 decimals, 1 USDG = $1
+const USDG_POOL = process.env.USDG_POOL || '0xd4EB21209C4D6093f80B5b84f5C45cc093EA14a3';   // deepest USDG/NVDA pool (Uniswap v3, 0.05%)
 const COAL = JSON.parse(fs.readFileSync(new URL('../contracts/SantaCoal.json', import.meta.url)));
 const coalAddr = () => (ethers.isAddress(process.env.SANTA_COAL || '') ? ethers.getAddress(process.env.SANTA_COAL) : '');
-const MAX_NVDA = Number(process.env.BUYBACK_MAX_NVDA || 10);
-/** Dry-runs approve + coal() from the owner's wallet and returns the two transactions for the wallet to sign. */
-export async function ownerBuyQuote(nvdaRaw, wallet) {
+const ALLOW = ['function allowance(address,address) view returns (uint256)'];
+/** What the connected owner wallet holds: dollars, SANTA and gas. */
+export async function ownerBalances(wallet) {
+  const ca = tokenConfig().ca, bal = (t) => again(() => new ethers.Contract(t, ERC20, provider).balanceOf(wallet), 3);
+  const [usdg, eth, santa] = await Promise.all([bal(USDG), again(() => provider.getBalance(wallet), 3), ca ? bal(ca) : 0n]);
+  return { wallet: ethers.getAddress(wallet), usdg: ethers.formatUnits(usdg, 6), eth: ethers.formatEther(eth), santa: ethers.formatUnits(santa, 18) };
+}
+/** Dry-runs approve + coalWith() from the owner's wallet (USDG -> NVDA -> SANTA -> 0x…dEaD) and returns the transactions for the wallet to sign. */
+export async function ownerBuyQuote(usdRaw, wallet) {
   const cfg = tokenConfig(); if (!ethers.isAddress(cfg.ca)) throw new Error('Post the CA first.');
   if (!isAddr(wallet)) throw new Error('Connect the owner wallet first.');
-  const coal = coalAddr(); if (!coal) throw new Error('SantaCoal is not deployed yet, so buybacks are not open. It is deployed from the Sack wallet once it has ETH for gas.');
-  const n = Number(String(nvdaRaw ?? '').replace(',', '.'));
-  if (!(n > 0)) throw new Error('Type an amount of NVDA above 0.');
-  if (n > MAX_NVDA) throw new Error(`At most ${MAX_NVDA} NVDA per buyback.`);
-  const amount = ethers.parseUnits(n.toFixed(6), 18), from = ethers.getAddress(wallet), token = ethers.getAddress(cfg.ca);
+  const usd = usdIn(usdRaw); if (usd > MAX_USD) throw new Error(`At most $${MAX_USD} per buyback.`);
+  const amount = ethers.parseUnits(usd.toFixed(2), 6), from = ethers.getAddress(wallet), token = ethers.getAddress(cfg.ca);
+  if (amount <= 0n) throw new Error('The smallest buyback is $0.01.');
   const l = await again(() => launchOf(token)); if (!l) throw new Error('The Pons v3 factory has no launch for this CA.');
   if (lc(l.pairToken) !== lc(NVDA)) throw new Error('This launch is not paired with NVDA.');
-  const nv = new ethers.Contract(NVDA, ERC20, provider);
-  const [bal, allowance] = await Promise.all([again(() => nv.balanceOf(from)), again(() => new ethers.Contract(NVDA, ['function allowance(address,address) view returns (uint256)'], provider).allowance(from, coal))]);
-  if (bal < amount) throw new Error(`This wallet holds ${ethers.formatUnits(bal, 18)} NVDA, less than ${n}.`);
+  const bal = await again(() => new ethers.Contract(USDG, ERC20, provider).balanceOf(from));
+  if (bal < amount) throw new Error(`This wallet holds $${Number(ethers.formatUnits(bal, 6)).toFixed(2)} in USDG, less than $${usd.toFixed(2)}. Add USDG on Robinhood Chain or type a smaller amount.`);
+  const live = coalAddr(), calls = []; let coal = live;
+  if (!coal) {                                                              // not deployed yet: deploy it inside the dry run so the preview still works
+    coal = ethers.getCreateAddress({ from, nonce: await again(() => provider.getTransactionCount(from)) });
+    calls.push({ from, data: COAL.bytecode + coder.encode(['address'], [POOL_MANAGER]).slice(2), gas: hex(15_000_000) });
+  }
+  const allowance = live ? await again(() => new ethers.Contract(USDG, ALLOW, provider).allowance(from, coal)) : 0n;
   const key = [l.key.currency0, l.key.currency1, l.key.fee, l.key.tickSpacing, l.key.hooks];
   const I = new ethers.Interface(COAL.abi), E = new ethers.Interface(ERC20.concat(['function approve(address,uint256) returns (bool)']));
+  const data = (min) => I.encodeFunctionData('coalWith', [USDG_POOL, key, NVDA, USDG, amount, min]);
   const approveData = E.encodeFunctionData('approve', [coal, amount]);
-  const calls = [{ from, to: NVDA, data: approveData }, { from, to: coal, data: I.encodeFunctionData('coal', [key, NVDA, amount, 0n]), gas: hex(3_000_000) }];
+  calls.push({ from, to: USDG, data: approveData }, { from, to: coal, data: data(0n), gas: hex(3_000_000) });
   const r = await again(() => provider.send('eth_simulateV1', [{ blockStateCalls: [{ stateOverrides: { [from]: { balance: hex(10n ** 18n) } }, calls }] }, 'latest']));
-  const c = r?.[0]?.calls?.[1];
+  const c = r?.[0]?.calls?.at(-1);
   if (!c || c.status !== '0x1') throw new Error('The buy would fail right now' + (c?.error?.message ? ': ' + String(c.error.message).slice(0, 140) : '.') + ' Try a smaller amount.');
-  const burned = BigInt(c.returnData); if (!burned) throw new Error('The dry run burned nothing.');
+  const toDead = (c.logs || []).filter((g) => lc(g.address) === lc(token) && g.topics[0] === TRANSFER && isDead(g.topics[2])).reduce((a, g) => a + BigInt(g.data), 0n);
+  const burned = BigInt(c.returnData); if (!burned || !toDead) throw new Error('The dry run burned nothing.');
+  const nvda = (c.logs || []).filter((g) => lc(g.address) === lc(NVDA) && g.topics[0] === TRANSFER && lc('0x' + g.topics[2].slice(26)) === lc(coal)).reduce((a, g) => a + BigInt(g.data), 0n);
   const min = (burned * (BPS - SLIPPAGE_BPS)) / BPS, gas = hex((BigInt(c.gasUsed) * 13n) / 10n + 60_000n);
   return {
-    nvda: n, tokens: ethers.formatUnits(burned, 18), symbol: SYMBOL, slippagePct: Number(SLIPPAGE_BPS) / 100, route: 'NVDA → SANTA (Pons v3 pool, SantaCoal) → 0x…dEaD', checked: true,
-    needsApprove: allowance < amount,
-    approveTx: { to: NVDA, value: '0x0', data: approveData },
-    tx: { to: coal, value: '0x0', data: I.encodeFunctionData('coal', [key, NVDA, amount, min]), gas },
+    usd, balanceUsd: Number(ethers.formatUnits(bal, 6)), nvda: ethers.formatUnits(nvda, 18), tokens: ethers.formatUnits(burned, 18), symbol: SYMBOL, slippagePct: Number(SLIPPAGE_BPS) / 100,
+    route: 'USDG → NVDA → SANTA → 0x…dEaD', checked: true, ready: !!live, needsApprove: allowance < amount,
+    ...(live ? { approveTx: { to: USDG, value: '0x0', data: approveData }, tx: { to: coal, value: '0x0', data: data(min), gas } } : {}),
   };
 }
 
@@ -260,7 +218,7 @@ export async function ownerRecord(hashRaw) {
   let rc = null;
   for (let i = 0; i < 12 && !rc; i++) { rc = await provider.getTransactionReceipt(hash).catch(() => null); if (!rc) await new Promise((s) => setTimeout(s, 2500)); }
   if (!rc) throw new Error('Transaction not found yet. Press Refresh in a few seconds.');
-  if (rc.status !== 1) throw new Error('That transaction failed on chain. Nothing was burned and the ETH stayed in the wallet (only gas was used).');
+  if (rc.status !== 1) throw new Error('That transaction failed on chain. Nothing was burned and your dollars stayed in the wallet (only gas was used).');
   let amount = 0n;
   for (const g of rc.logs) if (lc(g.address) === lc(cfg.ca) && g.topics[0] === TRANSFER && g.topics.length === 3 && isDead(g.topics[2])) amount += BigInt(g.data);
   if (!amount) throw new Error(`No ${SYMBOL} went to 0x…dEaD in that transaction.`);
@@ -268,10 +226,9 @@ export async function ownerRecord(hashRaw) {
   if (!ownerWallets().includes(lc(tx.from))) throw new Error('That transaction was not sent by the owner wallet.');
   const viaCoal = coalAddr() && lc(tx.to) === lc(coalAddr());
   const kind = viaCoal ? 'buyback' : 'devburn';
-  let spentNvda = 0n;
-  if (viaCoal) for (const g of rc.logs) if (lc(g.address) === lc(NVDA) && g.topics[0] === TRANSFER && lc('0x' + g.topics[1].slice(26)) === lc(tx.from)) spentNvda += BigInt(g.data);
-  const paid = 0n, price = null;
-  const e = record({ kind, status: 'done', wallet: lc(tx.from), burned: ethers.formatUnits(amount, 18), burnTx: hash, ...(kind === 'buyback' ? { spentNvda: ethers.formatUnits(spentNvda, 18), spentEth: ethers.formatEther(paid), usd: price ? +(Number(ethers.formatEther(paid)) * price).toFixed(2) : 0 } : {}) });
+  const spent = (t) => rc.logs.filter((g) => lc(g.address) === lc(t) && g.topics[0] === TRANSFER).reduce((a, g) => a + (lc('0x' + g.topics[1].slice(26)) === lc(tx.from) ? BigInt(g.data) : 0n) - (lc('0x' + g.topics[2].slice(26)) === lc(tx.from) ? BigInt(g.data) : 0n), 0n);
+  const usdg = viaCoal ? spent(USDG) : 0n, spentNvda = viaCoal ? spent(NVDA) : 0n;
+  const e = record({ kind, status: 'done', wallet: lc(tx.from), burned: ethers.formatUnits(amount, 18), burnTx: hash, ...(kind === 'buyback' ? { usd: +Number(ethers.formatUnits(usdg, 6)).toFixed(2), ...(spentNvda > 0n ? { spentNvda: ethers.formatUnits(spentNvda, 18) } : {}) } : {}) });
   log('ok', `${kind === 'buyback' ? 'Bought and burned' : 'Dev burn:'} ${ethers.formatUnits(amount, 18)} ${SYMBOL} (${hash})`);
   return e;
 }
@@ -293,7 +250,7 @@ export async function status() {
   const cfg = tokenConfig();
   return {
     config: { ca: cfg.ca, symbol: SYMBOL, pool: cfg.pool ? { poolId: cfg.pool.poolId, hooks: cfg.pool.hooks } : null },
-    explorer: EXPLORER, maxUsd: MAX_USD, owner: ownerWallets()[0] || null, ethUsd: await ethUsd().catch(() => null),
+    explorer: EXPLORER, maxUsd: MAX_USD, owner: ownerWallets()[0] || null,
     totals: totalsFor(cfg.ca), logs: logs.slice(0, 40), history: history().filter((h) => sameCa(h.ca, cfg.ca)).slice(0, 30),
   };
 }

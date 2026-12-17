@@ -36,7 +36,8 @@ async function route(p, req, ip) {
   const me = X.sessionWallet(key);                       // actions always use the signed-in owner wallet
   if (p === '/api/panel/status') return X.status();
   if (p === '/api/panel/token' && req.method === 'POST') return X.saveToken(body);
-  if (p === '/api/panel/owner-quote' && req.method === 'POST') return X.ownerBuyQuote(body.nvda, me);
+  if (p === '/api/panel/owner-quote' && req.method === 'POST') return X.ownerBuyQuote(body.usd, me);
+  if (p === '/api/panel/owner-balances') return X.ownerBalances(me);
   if (p === '/api/panel/sack') return (await santa()).publicView();
   if (p === '/api/panel/drop-dry' && req.method === 'POST') return (await santa()).drop({ label: 'Preview', dry: true });
   if (p === '/api/panel/drop-live' && req.method === 'POST') { if (body.confirm !== 'DROP') throw new Error('Type DROP to confirm.'); return (await santa()).drop({ label: 'Manual drop', dry: false }); }
