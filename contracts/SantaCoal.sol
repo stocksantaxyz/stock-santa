@@ -3,11 +3,19 @@ pragma solidity 0.8.26;
 
 /// @title SantaCoal — "coal for the naughty": buys a Pons v3 memecoin with its ERC20 quote token directly on the
 /// Uniswap v4 PoolManager and sends every bought token to 0x…dEaD in the same transaction.
-/// No owner, no storage, no upgrade. It never holds funds between calls: it pulls exactly `amountIn` of the quote
-/// token from the caller, swaps it, and the output can only go to the dead address.
+/// No owner, no storage, no upgrade. It never holds funds between calls: it pulls exactly `amountIn` from the caller,
+/// swaps it, and the output can only go to the dead address.
+/// coal()     pays with the quote token itself (tokenized NVDA).
+/// coalWith() pays with another token (USDG): it buys the quote token on a Uniswap v3 pool first, then does the same.
 interface IERC20 {
     function transferFrom(address from, address to, uint256 amount) external returns (bool);
     function transfer(address to, uint256 amount) external returns (bool);
+}
+
+interface IV3Pool {
+    function token0() external view returns (address);
+    function token1() external view returns (address);
+    function swap(address recipient, bool zeroForOne, int256 amountSpecified, uint160 sqrtPriceLimitX96, bytes calldata data) external returns (int256 amount0, int256 amount1);
 }
 
 struct PoolKey { address currency0; address currency1; uint24 fee; int24 tickSpacing; address hooks; }
@@ -31,6 +39,7 @@ contract SantaCoal {
 
     error OnlyManager();
     error TooLittleBurned(uint256 burned, uint256 minOut);
+    error OnlyPool();
 
     constructor(IPoolManager _manager) { manager = _manager; }
 
@@ -41,6 +50,37 @@ contract SantaCoal {
     function coal(PoolKey calldata key, address quote, uint128 amountIn, uint128 minOut) external returns (uint256 burned) {
         require(quote == key.currency0 || quote == key.currency1, "quote not in pool");
         require(IERC20(quote).transferFrom(msg.sender, address(this), amountIn), "pull failed");
+        burned = _coal(key, quote, amountIn, minOut);
+    }
+
+    /// Same burn, paid in another token (e.g. USDG) through a Uniswap v3 pool pay/quote.
+    /// @param pool     the v3 pool that holds `pay` and `quote`
+    /// @param pay      the token pulled from msg.sender (approve this contract first)
+    /// @param amountIn exact amount of `pay`; anything the pool does not take goes back to msg.sender
+    /// @param minOut   minimum memecoin that must reach 0x…dEaD, else the whole tx reverts and `pay` stays with the caller
+    function coalWith(IV3Pool pool, PoolKey calldata key, address quote, address pay, uint128 amountIn, uint128 minOut) external returns (uint256 burned) {
+        require(quote == key.currency0 || quote == key.currency1, "quote not in pool");
+        bool zeroForOne = pay == pool.token0();
+        require(zeroForOne ? quote == pool.token1() : (pay == pool.token1() && quote == pool.token0()), "wrong v3 pool");
+        require(IERC20(pay).transferFrom(msg.sender, address(this), amountIn), "pull failed");
+        assembly ("memory-safe") { tstore(0, pool) }
+        (int256 a0, int256 a1) = pool.swap(address(this), zeroForOne, int256(uint256(amountIn)), zeroForOne ? MIN_SQRT_PRICE + 1 : MAX_SQRT_PRICE - 1, abi.encode(pay));
+        assembly ("memory-safe") { tstore(0, 0) }
+        (int256 paid, int256 got) = zeroForOne ? (a0, -a1) : (a1, -a0);
+        require(got > 0 && got <= int256(uint256(type(uint128).max)), "no quote bought");
+        if (uint256(paid) < amountIn) require(IERC20(pay).transfer(msg.sender, amountIn - uint256(paid)), "refund failed");
+        burned = _coal(key, quote, uint128(uint256(got)), minOut);
+    }
+
+    /// The v3 pool asks to be paid; only the pool of the coalWith() call in progress may ask.
+    function uniswapV3SwapCallback(int256 a0, int256 a1, bytes calldata data) external {
+        address pool;
+        assembly ("memory-safe") { pool := tload(0) }
+        if (msg.sender != pool) revert OnlyPool();
+        require(IERC20(abi.decode(data, (address))).transfer(msg.sender, uint256(a0 > 0 ? a0 : a1)), "pay failed");
+    }
+
+    function _coal(PoolKey calldata key, address quote, uint128 amountIn, uint128 minOut) internal returns (uint256 burned) {
         burned = abi.decode(manager.unlock(abi.encode(key, quote, amountIn, msg.sender)), (uint256));
         if (burned < minOut) revert TooLittleBurned(burned, minOut);
         emit Coal(msg.sender, quote == key.currency0 ? key.currency1 : key.currency0, amountIn, burned);
