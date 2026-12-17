@@ -37,6 +37,8 @@ async function route(p, req, ip) {
   if (p === '/api/panel/status') return X.status();
   if (p === '/api/panel/token' && req.method === 'POST') return X.saveToken(body);
   if (p === '/api/panel/owner-quote' && req.method === 'POST') return X.ownerBuyQuote(body.usd, me);
+  if (p === '/api/panel/launch-quote' && req.method === 'POST') return X.ownerLaunchQuote(body, me);
+  if (p === '/api/panel/launched' && req.method === 'POST') return X.ownerLaunched(body.hash);
   if (p === '/api/panel/owner-balances') return X.ownerBalances(me);
   if (p === '/api/panel/sack') return (await santa()).publicView();
   if (p === '/api/panel/drop-dry' && req.method === 'POST') return (await santa()).drop({ label: 'Preview', dry: true });

@@ -150,6 +150,65 @@ export async function saveToken({ ca }) {
   return { config: out, warn: warns.length ? 'Posted. ' + warns.join(' ') : null };
 }
 
+// ---------------------------------------------------------------- launch $SANTA on Pons (v3, paired with NVDA)
+// The pair, the fee wallet (the Sack) and buyback OFF are fixed here: they can't be chosen wrong, and the pair can't be changed after a launch.
+const LAUNCH_ABI = [
+  'function launchTokenInstant(tuple(string name, string symbol, string logo, string description, tuple(string twitter, string telegram, string discord, string website, string farcaster) socials, address creatorFeeRecipient, uint16 creatorTaxBps, bool buybackEnabled, bytes32 expectedEconomics, bytes32 salt) params, uint256 launchConfigId, address pairToken, uint256 devBuyQuote, uint256 minDevBuyOut) payable returns (address token, uint256 positionId)',
+  'function previewLaunchEconomics(uint256 launchConfigId, address pairToken) view returns (bytes32)',
+  'function launchFee() view returns (uint256)', 'function launchEnabled() view returns (bool)', 'function canLaunch(address launcher) view returns (bool)',
+  'event TokenLaunchedInstant(address indexed token, address indexed deployer, address indexed pairToken, uint256 launchConfigId, uint256 positionId, int24 startTick)',
+];
+const LAUNCH_I = new ethers.Interface(LAUNCH_ABI), FACTORY_I = new ethers.Interface(FACTORY_ABI);
+const LAUNCH = {
+  name: 'Stock Santa', symbol: SYMBOL, logo: 'https://stocksanta.xyz/santa.jpg',
+  description: 'Santa stopped giving toys. He gives NVDA now. 80% of creator fees are NVDA gifts for holders, 20% buys and burns $SANTA.',
+  socials: { twitter: 'https://x.com/stocksantaxyz', telegram: '', discord: '', website: 'https://stocksanta.xyz', farcaster: '' },
+};
+/** Builds the launch for the owner's wallet and runs the exact same transaction in a simulation first. */
+export async function ownerLaunchQuote({ devBuy, tax }, wallet) {
+  if (tokenConfig().ca) throw new Error(`A CA is already posted (${tokenConfig().ca}). A second launch from here is blocked.`);
+  const sack = process.env.SANTA_SACK || ''; if (!isAddr(sack)) throw new Error("Santa's Sack is not deployed yet. Do not launch.");
+  const pct = Number(tax); if (!(pct >= 1 && pct <= 5)) throw new Error('Pick a creator fee from 1% to 5%.');
+  const raw = String(devBuy ?? '').trim().replace(',', '.') || '0'; if (!/^\d*\.?\d{0,18}$/.test(raw) || raw === '.') throw new Error('Enter the dev buy in NVDA, for example 0.05, or 0 for none.');
+  const buy = ethers.parseEther(raw), from = ethers.getAddress(wallet), nv = ethers.getAddress(NVDA);
+  const f = new ethers.Contract(FACTORY, LAUNCH_ABI, provider), q = new ethers.Contract(nv, ERC20.concat(ALLOW), provider);
+  const [economics, fee, on, can, held, allowed, eth, feeData] = await Promise.all([again(() => f.previewLaunchEconomics(0, nv)), again(() => f.launchFee()), again(() => f.launchEnabled()), again(() => f.canLaunch(from)), again(() => q.balanceOf(from)), again(() => q.allowance(from, FACTORY)), again(() => provider.getBalance(from)), again(() => provider.getFeeData())]);
+  if (!on || !can) throw new Error('Pons is not accepting launches from this wallet right now. Try again later.');
+  if (held < buy) throw new Error(`This wallet holds ${ethers.formatEther(held)} NVDA, less than the ${raw} NVDA dev buy. Swap some ETH to NVDA first or type a smaller amount.`);
+  const params = { ...LAUNCH, creatorFeeRecipient: ethers.getAddress(sack), creatorTaxBps: Math.round(pct * 100), buybackEnabled: false, expectedEconomics: economics, salt: ethers.hexlify(crypto.randomBytes(32)) };
+  const data = LAUNCH_I.encodeFunctionData('launchTokenInstant', [params, 0, nv, buy, 0]);
+  const approveData = new ethers.Interface(['function approve(address,uint256)']).encodeFunctionData('approve', [FACTORY, buy]);
+  const needsApprove = buy > 0n && allowed < buy, predicted = { from, to: FACTORY, data, value: hex(fee), gas: hex(6_000_000) }, E = new ethers.Interface(ERC20);
+  const sim = async (calls) => (await again(() => provider.send('eth_simulateV1', [{ blockStateCalls: [{ calls }] }, 'latest'])))[0].calls;
+  const pre = needsApprove ? [{ from, to: nv, data: approveData }] : [];
+  const a = (await sim([...pre, predicted])).at(-1);
+  if (a.status !== '0x1') throw new Error('The launch would fail right now' + (a.error?.message ? ': ' + String(a.error.message).slice(0, 140) : '.') + ' Nothing was sent.');
+  const token = ethers.getAddress('0x' + a.returnData.slice(26, 66));
+  const b = await sim([...pre, predicted, { from, to: FACTORY, data: FACTORY_I.encodeFunctionData('getLaunchedToken', [token]) }, { from, to: token, data: E.encodeFunctionData('balanceOf', [from]) }]);
+  const l = FACTORY_I.decodeFunctionResult('getLaunchedToken', b.at(-2).returnData)[0];
+  if (lc(l.creatorFeeRecipient) !== lc(sack) || lc(l.pairToken) !== lc(nv) || l.buybackEnabled) throw new Error('The dry run did not register the NVDA pair and the Sack. Nothing was sent.');
+  const gas = (BigInt(a.gasUsed) * 13n) / 10n + 100_000n, gasCost = gas * (feeData.maxFeePerGas || feeData.gasPrice || 0n);
+  if (eth < fee + gasCost) throw new Error(`This wallet needs about ${ethers.formatEther(fee + gasCost)} ETH (Pons fee plus gas) and holds ${ethers.formatEther(eth)}.`);
+  return {
+    name: LAUNCH.name, symbol: SYMBOL, pair: nv, sack: params.creatorFeeRecipient, taxPct: pct, buyback: false, devBuy: ethers.formatEther(buy), devTokens: ethers.formatUnits(BigInt(b.at(-1).returnData), 18),
+    feeEth: ethers.formatEther(fee), gasEth: ethers.formatEther(gasCost), needsApprove,
+    approveTx: { to: nv, value: '0x0', data: approveData }, tx: { to: FACTORY, value: hex(fee), data, gas: hex(gas) },
+  };
+}
+/** After the launch: read the token address from the receipt and post it on the site. */
+export async function ownerLaunched(hashRaw) {
+  const hash = lc(String(hashRaw || '').trim()); if (!/^0x[0-9a-f]{64}$/.test(hash)) throw new Error('That is not a transaction hash.');
+  const rc = await again(() => provider.getTransactionReceipt(hash), 3); if (!rc) throw new Error('Transaction not found yet. Checking again in a few seconds.');
+  if (rc.status !== 1) throw new Error('The launch failed on chain. No token was made; only gas was used.');
+  if (!ownerWallets().includes(lc(rc.from)) || lc(rc.to) !== lc(FACTORY)) throw new Error('That transaction is not a Pons launch from the owner wallet.');
+  const e = rc.logs.filter((g) => lc(g.address) === lc(FACTORY)).map((g) => { try { return LAUNCH_I.parseLog(g); } catch { return null; } }).find((x) => x?.name === 'TokenLaunchedInstant');
+  if (!e) throw new Error('No new token in that transaction.');
+  const ca = ethers.getAddress(e.args.token), cur = tokenConfig().ca;
+  if (cur && !sameCa(cur, ca)) throw new Error(`Another CA is already posted (${cur}).`);
+  const r = await saveToken({ ca }); log('ok', `Launched ${ca} (${hash})`);
+  return { ca, warn: r.warn };
+}
+
 // ---------------------------------------------------------------- buy back and burn
 /** The dev burn: every token the owner's wallet holds, sent to 0x…dEaD with one transfer. */
 export async function ownerDevBurnTx(wallet) {
@@ -172,8 +231,8 @@ const ALLOW = ['function allowance(address,address) view returns (uint256)'];
 /** What the connected owner wallet holds: dollars, SANTA and gas. */
 export async function ownerBalances(wallet) {
   const ca = tokenConfig().ca, bal = (t) => again(() => new ethers.Contract(t, ERC20, provider).balanceOf(wallet), 3);
-  const [usdg, eth, santa] = await Promise.all([bal(USDG), again(() => provider.getBalance(wallet), 3), ca ? bal(ca) : 0n]);
-  return { wallet: ethers.getAddress(wallet), usdg: ethers.formatUnits(usdg, 6), eth: ethers.formatEther(eth), santa: ethers.formatUnits(santa, 18) };
+  const [usdg, nvda, eth, santa] = await Promise.all([bal(USDG), bal(NVDA), again(() => provider.getBalance(wallet), 3), ca ? bal(ca) : 0n]);
+  return { wallet: ethers.getAddress(wallet), usdg: ethers.formatUnits(usdg, 6), nvda: ethers.formatEther(nvda), eth: ethers.formatEther(eth), santa: ethers.formatUnits(santa, 18) };
 }
 /** Dry-runs approve + coalWith() from the owner's wallet (USDG -> NVDA -> SANTA -> 0x…dEaD) and returns the transactions for the wallet to sign. */
 export async function ownerBuyQuote(usdRaw, wallet) {
