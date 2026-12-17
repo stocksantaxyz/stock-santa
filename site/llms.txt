@@ -3,10 +3,10 @@
 
 - Token: the contract address is posted at launch. Only trust the CA shown on this site.
 - Launch: Pons v3 (ponsfamily.com), paired with tokenized NVDA (0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec).
-- Engine: the creator fee is paid in NVDA into Santa's Sack. Each drop gifts 80% to the Nice list, pro rata to $SANTA held, and burns 20% as coal (buys $SANTA and sends it to 0x…dEaD).
+- Engine: the creator fee is paid in NVDA into Santa's Sack, a contract with no withdraw function (/contracts/SantaSack.sol). 80% is the gift pot: each Nice wallet gets pot x its $SANTA / circulating $SANTA, computed by the contract; shares of wallets off the list stay for the next drop. 20% is coal (buys $SANTA and sends it to 0x…dEaD). A server key (the elf) starts the drops and applies the snapshot and Naughty rules; it cannot withdraw.
 - Nice list: hold at least 250,000 $SANTA and send none out between drops. Anyone who sold or moved $SANTA since the last drop is Naughty for that drop.
 - Schedule (US Pacific time, Oregon): Advent drops Dec 18-24 at 9 PM PT, the Big Drop Dec 25 at 9 PM PT, then every Sunday at 9 PM PT.
-- Proof: https://stocksanta.xyz/proof checks every claim live on chain (JSON: /proof.json). Contract source: /contracts/SantaCoal.sol. Rules: /docs.html.
+- Proof: https://stocksanta.xyz/proof checks every claim live on chain (JSON: /proof.json). Contract source: /contracts/SantaSack.sol and /contracts/SantaCoal.sol. Contracts not audited. Rules: /docs.html.
 - Gifts are only as big as the fees trading actually pays. No price promises. Not affiliated with Robinhood, Pons or NVIDIA.
 
 - Source: https://github.com/stocksantaxyz/stock-santa

@@ -58,9 +58,10 @@
 
   <h2>2 · Santa's Sack</h2>
   <ol>
-    <li>The creator fee of every buy and sell is paid in NVDA. Pons credits it to the <b>Sack wallet</b>, which is the token's creator-fee wallet.</li>
-    <li>At each drop the engine claims those NVDA fees from the Pons fee escrow into the Sack.</li>
-    <li><b>80%</b> is gifted to the Nice list as NVDA, pro rata to the $SANTA each wallet holds.</li>
+    <li>The creator fee of every buy and sell is paid in NVDA. Pons credits it to the <b>Sack</b>, a contract that is set as the token's creator-fee wallet.</li>
+    <li>The Sack has <b>no withdraw function</b>. NVDA can leave it in two ways only: as gifts to holders, or as coal. Nobody can take it out, including us.</li>
+    <li><b>80%</b> of the fees is the gift pot. The contract computes every gift itself: gift pot × your $SANTA ÷ all $SANTA in circulation (outside the pool and not burned).</li>
+    <li>The shares of wallets that are not on the Nice list stay in the Sack and make the next drop bigger.</li>
     <li><b>20%</b> is coal: it buys $SANTA on its own pool and sends every token bought to <span class="mono">0x000000000000000000000000000000000000dEaD</span>, through the SantaCoal contract.</li>
   </ol>
   <p class="note">Gifts are only as big as the fees trading actually pays into the Sack. There is no fixed amount and no promise about price.</p>
@@ -71,7 +72,7 @@
     <li><b>Nice</b> = holds at least <b>250,000 $SANTA</b> at the snapshot and at the drop, sent none out in between, and is a normal wallet (not a contract).</li>
     <li><b>Your share</b> is weighted by the smaller of your balance at the snapshot and at the drop. Tokens bought after a snapshot start counting from the next drop, so buying a minute before a drop earns nothing.</li>
     <li><b>Naughty</b> = sold or moved any $SANTA since the last drop. You miss that drop and you're back on the list for the following one. Sending to 0x…dEaD (burning) doesn't count as moving.</li>
-    <li>At most 300 wallets per drop (the largest Nice holders); gifts smaller than 0.000001 NVDA are skipped.</li>
+    <li>At most 300 wallets per drop (the largest Nice holders), and at most one drop every 12 hours.</li>
   </ul>
 
   <h2>4 · The schedule (US Pacific time, Oregon)</h2>
@@ -81,24 +82,27 @@
     <tr><td>The Big Drop</td><td>Dec 25 at 9:00 PM PT</td></tr>
     <tr><td>Sunday stocking</td><td>Every Sunday at 9:00 PM PT after Christmas</td></tr>
   </table>
-  <p>If the Sack runs low on ETH for gas, the drop keeps retrying for up to 24 hours after its time, then runs as soon as it can. Every drop and every gift appears in the Gift Log with its transaction.</p>
+  <p>If the elf wallet runs low on ETH for gas, the drop keeps retrying for up to 24 hours after its time, then runs as soon as it can. Every drop and every gift appears in the Gift Log with its transaction.</p>
 
   <h2>5 · Contracts and wallets</h2>
   <table>
     <tr><th>What</th><th>Address</th></tr>
     <tr><td>$SANTA</td><td class="m" id="dCa2">posted at launch</td></tr>
-    <tr><td>Santa's Sack (fee wallet)</td><td class="m" id="dSack">—</td></tr>
-    <tr><td>SantaCoal (coal swaps)</td><td class="m" id="dCoal">deployed at launch · <a href="/contracts/SantaCoal.sol" target="_blank" rel="noopener">source code</a></td></tr>
+    <tr><td>SantaSack (fee wallet)</td><td class="m" id="dSack">deployed before launch · <a href="/contracts/SantaSack.sol" target="_blank" rel="noopener">source code</a></td></tr>
+    <tr><td>Elf wallet (starts drops, pays gas)</td><td class="m" id="dElf">—</td></tr>
+    <tr><td>SantaCoal (coal swaps)</td><td class="m" id="dCoal">deployed before launch · <a href="/contracts/SantaCoal.sol" target="_blank" rel="noopener">source code</a></td></tr>
     <tr><td>Pons fee escrow</td><td class="m">0xbb7cfc31ce0f041d8c63c6a21d8c1076e29ee95c</td></tr>
     <tr><td>Uniswap v4 PoolManager</td><td class="m">0x8366a39CC670B4001A1121B8F6A443A643e40951</td></tr>
   </table>
-  <p>SantaCoal has no owner, no admin and no upgrade. It never keeps funds: it pulls exactly the NVDA for one coal swap, swaps it on the Uniswap v4 PoolManager and can only send the output to 0x…dEaD.</p>
+  <p><b>What the contract enforces:</b> the 80/20 split, the size of every gift, the 250,000 minimum, normal wallets only, nobody twice in one drop, 12 hours between drops, one token forever, no withdrawals, no upgrade.</p>
+  <p><b>What the elf decides:</b> the elf is a server key. It picks the time of a drop, applies the snapshot and Naughty rules, and sets the price limit for the coal swap. It can leave a wallet off the list, and then that share stays in the Sack. It can't send anyone more than their share. If the elf is gone for 21 days, anyone can burn the Sack down as coal.</p>
+  <p>SantaCoal has no owner, no admin and no upgrade. It never keeps funds: it pulls exactly the NVDA (or USDG, for buybacks paid in dollars) for one swap, buys $SANTA on its own pool and can only send the output to 0x…dEaD.</p>
 
   <h2>6 · Risks, honestly</h2>
   <ul>
     <li>$SANTA is a meme. Its price can go to zero. Only use money you can afford to lose.</li>
     <li>The drop engine runs on a server; if it is down, a drop runs late (the Sack keeps the NVDA, nothing is lost).</li>
-    <li>The Sack is a hot wallet controlled by the engine. Its balance and every outgoing transaction are public.</li>
+    <li>The Nice list is made by the elf from public transfers. You can rebuild it from the chain, but the contract does not check the snapshot or Naughty rules by itself.</li>
     <li>Tokenized NVDA tracks NVIDIA stock and can move with the stock market, including weekend gaps.</li>
     <li>Contracts are not audited. Not affiliated with Robinhood, Pons or NVIDIA.</li>
   </ul>
@@ -118,6 +122,7 @@
   if (C.ca) { $('dCa').innerHTML = link(C.ca); $('dCa2').innerHTML = link(C.ca); }
   fetch('/api/santa').then((r) => r.ok ? r.json() : null).then((v) => { if (!v) return;
     if (v.ca) { $('dCa').innerHTML = link(v.ca); $('dCa2').innerHTML = link(v.ca); }
+    if (v.sack && v.sack.elf) $('dElf').innerHTML = link(v.sack.elf);
     if (v.sack && v.sack.address) $('dSack').innerHTML = link(v.sack.address);
     if (v.coalContract) $('dCoal').innerHTML = link(v.coalContract) + ' · <a href="/contracts/SantaCoal.sol" target="_blank" rel="noopener">source code</a>';
   }).catch(() => {});

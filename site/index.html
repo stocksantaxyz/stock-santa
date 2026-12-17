@@ -56,16 +56,16 @@
       <div>
         <p class="eyebrow">02 · Santa's Sack</p>
         <h2>The sack fills<br>itself.</h2>
-        <p class="body">$SANTA trades against tokenized NVDA on Pons. The creator fee of every buy and sell is paid in NVDA, straight into Santa's Sack. Nobody tops it up and nobody can take it out except the drop itself.</p>
+        <p class="body">$SANTA trades against tokenized NVDA on Pons. The creator fee of every buy and sell is paid in NVDA, straight into Santa's Sack. The sack is a contract with no withdraw function: NVDA leaves it only as gifts to holders or as coal. Not even we can take it out.</p>
         <div class="split">
-          <div><b>80%</b><span>gifted as NVDA to the Nice list, pro rata to $SANTA held</span></div>
+          <div><b>80%</b><span>gifts to the Nice list. Your share = your $SANTA ÷ all $SANTA in circulation</span></div>
           <div><b>20%</b><span>coal: buys $SANTA and sends it to 0x…dEaD</span></div>
         </div>
       </div>
       <div class="card sackcard">
         <img class="sackimg" src="/assets/sack.webp" alt="Santa's sack full of gold stock certificates" loading="lazy">
         <div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <div class="sackhead"><span class="k">In the sack now</span><a id="sackLink" target="_blank" rel="noopener" class="mono small">wallet</a></div>
+        <div class="sackhead"><span class="k">In the sack now</span><a id="sackLink" target="_blank" rel="noopener" class="mono small" href="/contracts/SantaSack.sol">contract source</a></div>
         <div class="big"><span id="sackNvda">0.0000</span><small>NVDA</small></div>
         <div class="row3">
           <div><span class="k">Waiting to claim</span><b id="sackClaim">0</b></div>
@@ -111,7 +111,7 @@
     <div class="wrap">
       <p class="eyebrow">04 · Gift Log</p>
       <h2>Every gift has<br>a receipt.</h2>
-      <p class="body narrow">Each drop claims the sack, sends NVDA to every Nice wallet and burns the coal, all from public wallets. Every line links to its transaction.</p>
+      <p class="body narrow">Each drop claims the sack, pays NVDA to every Nice wallet and burns the coal, straight from the contract. Every line links to its transaction.</p>
       <div id="log" class="log"><div class="empty card"><svg class="gift" viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="28" width="44" height="30" rx="3" fill="#15171f" stroke="#d9b36a" stroke-width="2"/><rect x="29" y="28" width="6" height="30" fill="#d9b36a"/><g class="lid"><rect x="6" y="18" width="52" height="12" rx="3" fill="#1d2029" stroke="#d9b36a" stroke-width="2"/><rect x="29" y="18" width="6" height="12" fill="#d9b36a"/><path d="M32 18c-6-10-16-8-13-2 2 3 8 3 13 2zm0 0c6-10 16-8 13-2-2 3-8 3-13 2z" fill="none" stroke="#d9b36a" stroke-width="2"/></g></svg><span>The first door opens <b id="firstDoor">Dec 18 · 9:00 PM PT</b>. Receipts appear here the moment it runs.</span></div></div>
     </div>
   </section>
@@ -124,13 +124,13 @@
       <div class="steps">
         <div class="step"><i>01</i><h3>Buy $SANTA</h3><p>On Pons, paired with tokenized NVDA. Every trade pays a creator fee in NVDA into Santa's Sack.</p></div>
         <div class="step"><i>02</i><h3>Stay Nice</h3><p>Hold the minimum from the snapshot (6 h before Door 1, then right after every drop) and don't sell or move.</p></div>
-        <div class="step"><i>03</i><h3>9 PM PT</h3><p>Advent doors Dec 18 to 24. 80% of the sack goes out as NVDA, 20% buys $SANTA as coal and burns it.</p></div>
+        <div class="step"><i>03</i><h3>9 PM PT</h3><p>Advent doors Dec 18 to 24. 80% of the fees are gifts in NVDA, 20% buys $SANTA as coal and burns it. The Naughty share stays in the sack and grows the next drop.</p></div>
         <div class="step"><i>04</i><h3>Christmas</h3><p>The Big Drop on Dec 25. After that the sack keeps filling and Santa drops every Sunday.</p></div>
       </div>
       <div class="facts card">
         <div><span class="k">Token</span><a id="fToken" class="mono" target="_blank" rel="noopener">posted at launch</a></div>
         <div><span class="k">Paired with</span><a class="mono" target="_blank" rel="noopener" id="fNvda">NVDA</a></div>
-        <div><span class="k">Santa's Sack</span><a id="fSack" class="mono" target="_blank" rel="noopener">—</a></div>
+        <div><span class="k">Santa's Sack</span><a id="fSack" class="mono" target="_blank" rel="noopener">contract, live before launch</a></div>
         <div><span class="k">Dev bag</span><a id="fDev" class="mono" target="_blank" rel="noopener">burned at launch</a></div>
         <div><span class="k">Coal contract</span><a id="fCoal" class="mono" href="/contracts/SantaCoal.sol" target="_blank" rel="noopener">source code</a></div>
       </div>
