@@ -38,7 +38,7 @@ A meme on **Robinhood Chain**, launching on **Pons v3** and paired with tokenize
 | `contracts/SantaSack.sol` | The creator-fee wallet. No withdraw, no owner, no upgrade. `drop()` pays each listed wallet `gift pot x held / circulating`, `coal()` burns. The elf key can start a drop but can't raise a share or take NVDA out. solc 0.8.26, viaIR, 200 runs, evm cancun. |
 | `contracts/SantaCoal.sol` | Coal: swaps NVDA for $SANTA directly on the Uniswap v4 PoolManager and sends every token to `0x…dEaD`. `coalWith` does the same paid in USDG (USDG → NVDA on Uniswap v3 first). No owner, no storage, no upgrade. Compiled with solc 0.8.26, optimizer 200 runs, evm cancun (`SantaCoal.metadata.json`). |
 | `engine/santa.mjs` | The drop engine: indexes $SANTA holders from Transfer logs, takes snapshots, splits Nice / Naughty, starts the drop and the coal on the SantaSack contract, and serves `/proof`. |
-| `engine/panel.mjs`, `engine/owner/` | Owner panel: wallet-signature login, post the CA, dev burn, buy back and burn paid in USDG from the owner's wallet (USDG → NVDA → $SANTA → 0x…dEaD). The server never holds the owner's key. |
+| `engine/panel.mjs`, `engine/owner/` | Owner panel: wallet-signature login, launch on Pons (NVDA pair, fees to the Sack and buyback off are fixed in code; every launch is simulated first), post the CA, dev burn, buy back and burn paid in USDG from the owner's wallet (USDG → NVDA → $SANTA → 0x…dEaD). The server never holds the owner's key. |
 | `engine/server.mjs` | HTTP API for the site: `/api/santa`, `/api/santa/holder`, `/api/proof`, `/api/burns`, the owner panel and the drop scheduler. |
 | `site/` | The static site (no build step). |
 | `test/` | Tests that run both contracts and the engine against live Robinhood Chain state with `eth_simulateV1`, without sending anything. Copy them into `engine/` to run. |
@@ -61,7 +61,7 @@ A meme on **Robinhood Chain**, launching on **Pons v3** and paired with tokenize
 | Pons fee escrow | `0xbb7cfc31ce0f041d8c63c6a21d8c1076e29ee95c` |
 | Uniswap v4 PoolManager | `0x8366a39CC670B4001A1121B8F6A443A643e40951` |
 | Elf wallet (gas, starts drops) | `0xAC29eb99D0cc8177508dC2bb9093511EAA3A46E3` |
-| SantaSack (creator-fee wallet) | `0xb840d8f4239e6Dc4A55B8f56f29FF7a2f146D555` |
+| SantaSack (creator-fee wallet) | `0x1C10012B369326C71C897C9Ce89420EAF9263238` |
 | SantaCoal | `0xc31e682F0BC9BcB99099D87fe87D4B561EBCAdd3` |
 | $SANTA | listed live on https://stocksanta.xyz/proof |
 
