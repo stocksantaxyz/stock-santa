@@ -47,7 +47,9 @@ const elfWallet = () => (process.env.SACK_KEY ? new ethers.Wallet(process.env.SA
 export const elfAddress = () => (elfWallet()?.address || process.env.SACK_ADDRESS || '');
 
 const ERC20 = ['function balanceOf(address) view returns (uint256)', 'function transfer(address,uint256) returns (bool)', 'function approve(address,uint256) returns (bool)', 'function allowance(address,address) view returns (uint256)', 'function decimals() view returns (uint8)', 'function symbol() view returns (string)'];
-const ESCROW = ['function balanceOfToken(address token, address account) view returns (uint256)', 'function claimToken(address token)'];
+const ESCROW = ['function balanceOfToken(address account, address token) view returns (uint256)', 'function claimToken(address token)'];
+const HOOK_ABI = ['function pendingFees(bytes32,address) view returns (uint256)', 'function pendingCreatorTax(bytes32,address) view returns (uint256)', 'function protocolFeeShareBps() view returns (uint256)'];
+const MIN_POT = ethers.parseEther(process.env.MIN_POT || '0.005');          // NVDA; a smaller sack waits for the next payout from Pons
 const FACTORY_ABI = ['function getLaunchedToken(address token) view returns (tuple(address token, address curve, address deployer, address creatorFeeRecipient, address pairToken, uint256 graduationThreshold, uint24 poolFee, int24 tickSpacing, uint16 creatorTaxBps, bool buybackEnabled, uint8 phase, uint256 sweptQuote, uint256 sweptTokens, uint256 sweptAt, bool exists))', 'function hookOf(address token) view returns (address)'];
 const coder = ethers.AbiCoder.defaultAbiCoder();
 
@@ -180,14 +182,20 @@ export const sackAddress = () => envAddr('SANTA_SACK');
 const sackContract = (runner = provider) => new ethers.Contract(sackAddress(), SACK_JSON.abi, runner);
 const burnedIn = (logs, ca) => (logs || []).filter((g) => lc(g.address) === lc(ca) && g.topics[0] === TRANSFER && lc(g.topics[2]).endsWith(lc(DEAD).slice(2))).reduce((a, g) => a + BigInt(g.data), 0n);
 
+/** Creator fees still inside the Pons hook. Pons' own operator moves them to the escrow a few times a day; nobody else can. */
+async function atPons() {
+  const l = await launch().catch(() => null); if (!l) return 0n;
+  const h = new ethers.Contract(l.hook, HOOK_ABI, provider), [f, t, s] = await Promise.all([again(() => h.pendingFees(l.poolId, NVDA)), again(() => h.pendingCreatorTax(l.poolId, NVDA)), again(() => h.protocolFeeShareBps())]);
+  return f - (f * s) / BPS + t;
+}
 export async function sack() {
   const who = sackAddress(), elf = elfAddress();
   const eth = elf ? await again(() => provider.getBalance(elf)) : 0n;
   if (!who) return { address: '', elf, nvda: '0', claimable: '0', eth: ethers.formatEther(eth) };
   const n = new ethers.Contract(NVDA, ERC20, provider), e = new ethers.Contract(FEE_ESCROW, ESCROW, provider), k = sackContract();
-  const [bal, cl, gp, cp, set] = await Promise.all([again(() => n.balanceOf(who)), again(() => e.balanceOfToken(NVDA, who)).catch(() => 0n), again(() => k.giftPot()), again(() => k.coalPot()), again(() => k.santa())]);
+  const [pend, bal, cl, gp, cp, set] = await Promise.all([atPons().catch(() => 0n), again(() => n.balanceOf(who)), again(() => e.balanceOfToken(who, NVDA)).catch(() => 0n), again(() => k.giftPot()), again(() => k.coalPot()), again(() => k.santa())]);
   const fresh = bal + cl - gp - cp, coal = cp + (fresh * COAL_BPS) / BPS;
-  return { address: who, elf, nvda: ethers.formatUnits(bal, 18), claimable: ethers.formatUnits(cl, 18), total: ethers.formatUnits(bal + cl, 18), giftPot: ethers.formatUnits(bal + cl - coal, 18), coalPot: ethers.formatUnits(coal, 18), token: set === ethers.ZeroAddress ? '' : set, eth: ethers.formatEther(eth) };
+  return { address: who, elf, nvda: ethers.formatUnits(bal, 18), claimable: ethers.formatUnits(cl, 18), atPons: ethers.formatUnits(pend, 18), total: ethers.formatUnits(bal + cl, 18), giftPot: ethers.formatUnits(bal + cl - coal, 18), coalPot: ethers.formatUnits(coal, 18), token: set === ethers.ZeroAddress ? '' : set, eth: ethers.formatEther(eth) };
 }
 
 /** Many balances in one request (100 reads per simulated block), so 300 holders don't hit the RPC's rate limit. */
@@ -248,6 +256,7 @@ export async function drop({ label, slot = null, dry = !LIVE } = {}) {
     const args = [nice.map((h) => ethers.getAddress(h.a)), nice.map((h) => h.bal)];
     const giftsIn = (logs) => (logs || []).filter((g) => lc(g.address) === lc(sackAddress())).map((g) => SACK_I.parseLog(g)).filter((e) => e?.name === 'Gift').map((e) => ({ a: e.args.to, nvda: ethers.formatUnits(e.args.nvda, 18), santa: ethers.formatUnits(e.args.santaHeld, 18) }));
     const pot = ethers.parseUnits(sk.total, 18);
+    if (!dry && pot < MIN_POT) throw new Error(`The Sack holds ${sk.total} NVDA. The drop waits until Pons pays the fees out (${sk.atPons} NVDA is waiting there).`);
 
     if (dry) {                                                     // the same transactions, simulated in one block
       const to = sackAddress(), from = elf || ethers.ZeroAddress, calls = [];
@@ -258,7 +267,7 @@ export async function drop({ label, slot = null, dry = !LIVE } = {}) {
       rec.gifts = d?.status === '0x1' ? giftsIn(d.logs) : [];
       rec.coal = { nvda: sk.coalPot, simulated: c?.status === '0x1' ? ethers.formatUnits(burnedIn(c.logs, l.ca), 18) : null, burned: null, tx: null, note: pot === 0n ? 'The sack is empty.' : [d, c].filter((x) => x && x.status !== '0x1').map((x) => x.error?.message).join(' · ') };
       rec.simulation = { ok: r.every((x) => x.status === '0x1'), gas: r.reduce((a, x) => a + parseInt(x.gasUsed), 0) };
-    } else if (pot > 0n) {
+    } else {
       // 2. gifts: one transaction, every amount computed by the contract
       const k = sackContract(w), gas = await again(() => k.drop.estimateGas(...args));
       const tx = await k.drop(...args, { gasLimit: (gas * 12n) / 10n }); rec.tx = tx.hash; log('drop sent', tx.hash);
@@ -379,7 +388,7 @@ export async function proof() {
   if (!sackAddr) add('sack', "Santa's Sack is a contract with no withdraw function", 'at-launch', 'Not deployed yet. It is deployed before the token launches. Source: /contracts/SantaSack.sol');
   else {
     const sk = await sack().catch(() => null), code = await again(() => provider.getCode(sackAddr)), same = sameCode(code, SACK_JSON.deployed, coal);
-    add('sack', "Santa's Sack is a contract with no withdraw function", same ? 'live' : 'fail', (same ? 'Bytecode matches the public source. Only these functions change anything: ' + SACK_JSON.abi.filter((x) => x.type === 'function' && !/view|pure/.test(x.stateMutability)).map((x) => x.name).join(', ') + '.' : 'Bytecode does NOT match the public source.') + (sk ? ' Holds ' + sk.nvda + ' NVDA, ' + sk.claimable + ' waiting at the Pons fee escrow.' : ''), EXP + '/address/' + sackAddr);
+    add('sack', "Santa's Sack is a contract with no withdraw function", same ? 'live' : 'fail', (same ? 'Bytecode matches the public source. Only these functions change anything: ' + SACK_JSON.abi.filter((x) => x.type === 'function' && !/view|pure/.test(x.stateMutability)).map((x) => x.name).join(', ') + '.' : 'Bytecode does NOT match the public source.') + (sk ? ' Holds ' + sk.nvda + ' NVDA, ' + sk.claimable + ' waiting at the Pons fee escrow, ' + sk.atPons + ' not paid out by Pons yet.' : ''), EXP + '/address/' + sackAddr);
     const v = await Promise.all([sackAddr, coal].map(verifiedAt));
     add('verified', 'SantaSack and SantaCoal are source-verified on Sourcify', v.every(Boolean) ? 'live' : 'pending', v.map((x, i) => (i ? 'SantaCoal' : 'SantaSack') + ': ' + (x || 'not verified yet')).join(', '), 'https://repo.sourcify.dev/4663/' + sackAddr);
   }
