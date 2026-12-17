@@ -56,6 +56,7 @@ input[type=text],input[type=number]{background:#07080d;color:var(--ink);border-c
 th,td{border-top-color:#1b1e28}.log div{border-top-color:#1b1e28}
 .gate{border:1px solid var(--line);border-radius:22px;box-shadow:0 40px 80px rgba(0,0,0,.5)}.gate img.mk{border-radius:50%}.brand img{border-radius:50%}
 h1,h2,.brand b{font-weight:800;letter-spacing:.04em}
+.chips button{background:transparent;color:var(--ink);border-color:#3a3f4f}.chips button[aria-pressed=true]{background:var(--ink);color:#05060a;border-color:var(--ink)}
 [hidden]{display:none!important}
 @media(max-width:400px){.brand b{font-size:15px}.top{gap:8px;padding:0 12px}#who .dot{display:none}}
 #hist{overflow-x:auto}#hist table{min-width:440px}#who,#signOut{white-space:nowrap}
@@ -83,7 +84,7 @@ h1,h2,.brand b{font-weight:800;letter-spacing:.04em}
 <main class="wrap" id="app" hidden>
   <div class="eyebrow">Owner panel</div>
   <h1>STOCK SANTA controls</h1>
-  <p class="lead">Post the CA on the site, watch Santa's Sack, preview or run a drop, and burn the dev bag. Drops run by themselves at 9 PM PT (Oregon time); the buttons here are for checks and emergencies.</p>
+  <p class="lead">Launch the token, post the CA on the site, watch Santa's Sack, preview or run a drop, and burn the dev bag. Drops run by themselves at 9 PM PT (Oregon time); the buttons here are for checks and emergencies.</p>
   <div class="msg" id="topMsg" hidden></div>
 
   <div class="stats">
@@ -94,8 +95,21 @@ h1,h2,.brand b{font-weight:800;letter-spacing:.04em}
   </div>
 
   <div class="grid">
+    <section class="card full" id="launchCard">
+      <div class="hd"><h2>1 · Launch on Pons</h2><span class="eyebrow" id="launchState"></span></div>
+      <p class="sub">Launches Stock Santa (SANTA) from the connected wallet. The NVDA pair, the fee wallet (Santa's Sack) and Pons buyback OFF are locked, so they can't be set wrong. The CA is posted on the site by itself right after.</p>
+      <div class="quote"><div><span>NVDA in this wallet</span><b id="balNvda">—</b></div><div><span>ETH in this wallet</span><b id="balEth2">—</b></div></div>
+      <label>Creator fee on every trade</label>
+      <div class="chips" id="taxChips"><button type="button" data-t="1" aria-pressed="false">1%</button><button type="button" data-t="2" aria-pressed="true">2%</button><button type="button" data-t="3" aria-pressed="false">3%</button></div>
+      <label for="devBuy">Dev buy <small>(in NVDA; leave empty for none, but then there is nothing to dev burn)</small></label>
+      <div class="row"><input type="text" id="devBuy" placeholder="0.05" inputmode="decimal" autocomplete="off"><button class="btn ghost" id="launchCheck">Check</button></div>
+      <div class="quote" id="launchQuote" hidden></div>
+      <div class="row" style="margin-top:14px"><button class="btn" id="launchGo" disabled>Launch SANTA</button></div>
+      <div class="msg" id="launchMsg" hidden></div>
+    </section>
+
     <section class="card full">
-      <div class="hd"><h2>1 · Post the CA</h2><span class="eyebrow" id="caState"></span></div>
+      <div class="hd"><h2>2 · Post the CA</h2><span class="eyebrow" id="caState"></span></div>
       <p class="sub">Saving puts the CA on the site right away: the CA button, every Buy button (ponsfamily.com/launchpad/&lt;CA&gt;) and llms.txt. It also checks the Pons v3 launch is paired with tokenized NVDA, and the drop engine starts indexing holders from that moment.</p>
       <form id="caForm" autocomplete="off">
         <div class="row" style="align-items:flex-end">
@@ -107,8 +121,8 @@ h1,h2,.brand b{font-weight:800;letter-spacing:.04em}
     </section>
 
     <section class="card">
-      <div class="hd"><h2>2 · Santa's Sack</h2><span class="eyebrow" id="engineMode"></span></div>
-      <p class="sub">The Sack is a contract with no withdraw function. On Pons, pair with NVDA and paste this address as the <b>Creator fee wallet</b>:</p>
+      <div class="hd"><h2>3 · Santa's Sack</h2><span class="eyebrow" id="engineMode"></span></div>
+      <p class="sub">The Sack is a contract with no withdraw function. The launch above sends every creator fee to this address:</p>
       <div class="msg ca" id="feeWallet" style="margin:0 0 14px;user-select:all">—</div>
       <div class="quote" id="sackQuote"></div>
       <div class="row" style="margin-top:14px"><button class="btn ghost" id="dryBtn">Preview a drop</button></div>
@@ -121,7 +135,7 @@ h1,h2,.brand b{font-weight:800;letter-spacing:.04em}
     </section>
 
     <section class="card">
-      <div class="hd"><h2>3 · Buy back and burn</h2></div>
+      <div class="hd"><h2>4 · Buy back and burn</h2></div>
       <p class="sub">Pay in dollars (USDG) from the connected wallet. In one transaction SantaCoal buys SANTA and sends every token to 0x…dEaD. A dry run checks it first; if the price moves more than 5% the transaction cancels and your dollars stay in your wallet.</p>
       <div class="quote"><div><span>Dollars in this wallet</span><b id="balUsd">—</b></div><div><span>ETH for gas</span><b id="balEth">—</b></div></div>
       <label for="usd">Amount in dollars <small>(USDG)</small></label>
@@ -133,7 +147,7 @@ h1,h2,.brand b{font-weight:800;letter-spacing:.04em}
     </section>
 
     <section class="card full">
-      <div class="hd"><h2>4 · Dev burn all supply</h2></div>
+      <div class="hd"><h2>5 · Dev burn all supply</h2></div>
       <p class="sub">Sends every <span class="sym">SANTA</span> in the connected wallet to 0x…dEaD in one transfer. This cannot be undone. Connect the wallet that made the dev buy on Pons.</p>
       <div class="quote"><div><span>SANTA in this wallet</span><b id="balSanta">—</b></div></div>
       <div class="quote" id="devQuote" hidden></div>
