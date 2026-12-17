@@ -26,7 +26,7 @@ interface IPonsFactory {
     function hookOf(address token) external view returns (address);
 }
 interface IPonsEscrow {
-    function balanceOfToken(address token, address account) external view returns (uint256);
+    function balanceOfToken(address account, address token) external view returns (uint256);
     function claimToken(address token) external;
 }
 
@@ -54,6 +54,7 @@ contract SantaSack {
     uint256 public coalPot;                             // NVDA waiting to buy and burn
     uint256 public totalGifted;
     uint256 public totalCoal;
+    uint256 public lastOldCoal;
 
     event TokenSet(address santa);
     event ElfSet(address elf);
@@ -83,7 +84,7 @@ contract SantaSack {
 
     /// Claims the creator fees from Pons and splits new NVDA 80/20. Anyone can call it.
     function fill() public {
-        if (ESCROW.balanceOfToken(NVDA, address(this)) > 0) ESCROW.claimToken(NVDA);
+        if (ESCROW.balanceOfToken(address(this), NVDA) > 0) ESCROW.claimToken(NVDA);
         uint256 bal = IERC20(NVDA).balanceOf(address(this));
         if (bal <= giftPot + coalPot) return;
         uint256 fresh = bal - giftPot - coalPot;
@@ -127,9 +128,11 @@ contract SantaSack {
     /// Burns the whole coal pot.
     function coal(uint128 minBurn) external onlyElf once returns (uint256) { fill(); uint256 c = coalPot; coalPot = 0; return _coal(c, minBurn); }
 
-    /// After 21 days without a drop anyone can turn the sack into coal, up to 0.5 NVDA per call.
+    /// After 21 days without a drop anyone can turn the sack into coal, up to 0.5 NVDA, once per hour.
     function oldCoal(uint128 minBurn) external once returns (uint256) {
         require(santa != address(0) && block.timestamp >= lastDrop + ELF_GONE, "the elf is still here");
+        require(block.timestamp >= lastOldCoal + 1 hours, "once per hour");
+        lastOldCoal = block.timestamp;
         fill();
         uint256 c = coalPot + giftPot; if (c > OLD_COAL) c = OLD_COAL;
         if (c <= coalPot) coalPot -= c; else { giftPot -= c - coalPot; coalPot = 0; }
