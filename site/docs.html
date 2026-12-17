@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docs & rules · Stock Santa</title>
+<meta name="description" content="How Stock Santa works: Santa's Sack, the Nice and Naughty lists, the drop schedule in US Pacific time, the contracts and the risks.">
+<link rel="canonical" href="https://__DOMAIN__/docs.html">
+<meta name="theme-color" content="#05060a">
+<link rel="icon" href="/assets/favicon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+  body{overflow:auto;background:radial-gradient(1200px 520px at 80% -10%,#1a1d29,transparent),var(--bg)}
+  .doc{max-width:860px;margin:0 auto;padding:120px 20px 80px}
+  .doc h1{font-size:clamp(36px,6vw,64px);letter-spacing:.06em;margin-bottom:14px}
+  .doc .lede{max-width:640px}
+  .doc h2{font-size:clamp(22px,2.6vw,30px);margin:56px 0 14px;letter-spacing:.03em}
+  .doc p,.doc li{color:#c4c5cf;font-size:16px;line-height:1.75}
+  .doc ul,.doc ol{padding-left:22px;display:grid;gap:8px}
+  .doc b{color:#fff}
+  .doc table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+  .doc th,.doc td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  .doc th{font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:var(--mute);font-weight:600}
+  .doc td.m,.doc .mono{font-family:var(--mono);font-size:13px;word-break:break-all}
+  .doc a{color:#fff;border-bottom:1px solid rgba(255,255,255,.35)}
+  .doc details{border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:var(--card);margin-top:10px}
+  .doc summary{cursor:pointer;font-weight:600;color:#fff}
+  .doc details p{margin-top:10px}
+  .doc .note{border-left:2px solid var(--gold);padding:12px 16px;background:rgba(217,179,106,.06);border-radius:0 12px 12px 0}
+  .top{background:linear-gradient(#05060a,rgba(5,6,10,0))}
+  @media (max-width:760px){.doc{padding-top:96px}.doc table{font-size:13px}}
+</style>
+<script src="/config.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><span>STOCK</span><b>SANTA.</b></a>
+  <nav class="menu" aria-label="Pages"><a href="/">Home</a><a href="/#sack">The Sack</a><a href="/#list">Naughty or Nice</a><a href="/#gifts">Gift Log</a><a href="/docs.html" class="on">Docs</a><a href="/proof">Proof</a></nav>
+  <span class="topr"><a class="xtop" href="https://github.com/stocksantaxyz/stock-santa" target="_blank" rel="noopener" aria-label="Stock Santa source on GitHub"><svg viewBox="0 0 24 24"><path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6 4.6-1.5 7.9-5.8 7.9-10.9C23.5 5.7 18.3.5 12 .5z"/></svg></a><a class="xtop" href="https://x.com/stocksantaxyz" target="_blank" rel="noopener" aria-label="Stock Santa on X"><svg viewBox="0 0 24 24"><path d="M18.9 2H22l-6.8 7.8L23 22h-6.2l-4.8-6.3L6.4 22H3.3l7.3-8.3L1 2h6.3l4.4 5.8zM17.8 20h1.7L6.3 3.9H4.5z"/></svg></a></span>
+</header>
+<main class="doc">
+  <p class="eyebrow">Docs &amp; rules</p>
+  <h1>How Stock Santa works</h1>
+  <p class="body lede">Santa stopped giving toys. $SANTA trades against tokenized NVDA on Pons, every trade pays a creator fee in NVDA into Santa's Sack, and Santa gifts it to the Nice list. Everything below is checkable onchain.</p>
+
+  <h2>1 · The token</h2>
+  <table>
+    <tr><th>Item</th><th>Value</th></tr>
+    <tr><td>Chain</td><td>Robinhood Chain (chain id 4663)</td></tr>
+    <tr><td>Launchpad</td><td>Pons v3 (ponsfamily.com), Uniswap v4 pool with locked liquidity</td></tr>
+    <tr><td>Paired with</td><td>Tokenized NVDA <span class="mono">0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec</span></td></tr>
+    <tr><td>Supply</td><td>1,000,000,000 $SANTA</td></tr>
+    <tr><td>Contract (CA)</td><td class="m" id="dCa">Posted at launch. Only trust the CA shown on this site.</td></tr>
+    <tr><td>Dev bag</td><td>The opening buy is burned to 0x…dEaD right after launch; the burn transaction is linked under "Dev bag" on the Home page.</td></tr>
+  </table>
+
+  <h2>2 · Santa's Sack</h2>
+  <ol>
+    <li>The creator fee of every buy and sell is paid in NVDA. Pons credits it to the <b>Sack wallet</b>, which is the token's creator-fee wallet.</li>
+    <li>At each drop the engine claims those NVDA fees from the Pons fee escrow into the Sack.</li>
+    <li><b>80%</b> is gifted to the Nice list as NVDA, pro rata to the $SANTA each wallet holds.</li>
+    <li><b>20%</b> is coal: it buys $SANTA on its own pool and sends every token bought to <span class="mono">0x000000000000000000000000000000000000dEaD</span>, through the SantaCoal contract.</li>
+  </ol>
+  <p class="note">Gifts are only as big as the fees trading actually pays into the Sack. There is no fixed amount and no promise about price.</p>
+
+  <h2>3 · Nice or Naughty</h2>
+  <ul>
+    <li><b>Snapshots.</b> One is taken 6 hours before Door 1 and one right after every drop.</li>
+    <li><b>Nice</b> = holds at least <b>250,000 $SANTA</b> at the snapshot and at the drop, sent none out in between, and is a normal wallet (not a contract).</li>
+    <li><b>Your share</b> is weighted by the smaller of your balance at the snapshot and at the drop. Tokens bought after a snapshot start counting from the next drop, so buying a minute before a drop earns nothing.</li>
+    <li><b>Naughty</b> = sold or moved any $SANTA since the last drop. You miss that drop and you're back on the list for the following one. Sending to 0x…dEaD (burning) doesn't count as moving.</li>
+    <li>At most 300 wallets per drop (the largest Nice holders); gifts smaller than 0.000001 NVDA are skipped.</li>
+  </ul>
+
+  <h2>4 · The schedule (US Pacific time, Oregon)</h2>
+  <table>
+    <tr><th>Drop</th><th>When</th></tr>
+    <tr><td>Advent doors 1 to 7</td><td>Dec 18 to Dec 24, every night at 9:00 PM PT</td></tr>
+    <tr><td>The Big Drop</td><td>Dec 25 at 9:00 PM PT</td></tr>
+    <tr><td>Sunday stocking</td><td>Every Sunday at 9:00 PM PT after Christmas</td></tr>
+  </table>
+  <p>If the Sack runs low on ETH for gas, the drop keeps retrying for up to 24 hours after its time, then runs as soon as it can. Every drop and every gift appears in the Gift Log with its transaction.</p>
+
+  <h2>5 · Contracts and wallets</h2>
+  <table>
+    <tr><th>What</th><th>Address</th></tr>
+    <tr><td>$SANTA</td><td class="m" id="dCa2">posted at launch</td></tr>
+    <tr><td>Santa's Sack (fee wallet)</td><td class="m" id="dSack">—</td></tr>
+    <tr><td>SantaCoal (coal swaps)</td><td class="m" id="dCoal">deployed at launch · <a href="/contracts/SantaCoal.sol" target="_blank" rel="noopener">source code</a></td></tr>
+    <tr><td>Pons fee escrow</td><td class="m">0xbb7cfc31ce0f041d8c63c6a21d8c1076e29ee95c</td></tr>
+    <tr><td>Uniswap v4 PoolManager</td><td class="m">0x8366a39CC670B4001A1121B8F6A443A643e40951</td></tr>
+  </table>
+  <p>SantaCoal has no owner, no admin and no upgrade. It never keeps funds: it pulls exactly the NVDA for one coal swap, swaps it on the Uniswap v4 PoolManager and can only send the output to 0x…dEaD.</p>
+
+  <h2>6 · Risks, honestly</h2>
+  <ul>
+    <li>$SANTA is a meme. Its price can go to zero. Only use money you can afford to lose.</li>
+    <li>The drop engine runs on a server; if it is down, a drop runs late (the Sack keeps the NVDA, nothing is lost).</li>
+    <li>The Sack is a hot wallet controlled by the engine. Its balance and every outgoing transaction are public.</li>
+    <li>Tokenized NVDA tracks NVIDIA stock and can move with the stock market, including weekend gaps.</li>
+    <li>Contracts are not audited. Not affiliated with Robinhood, Pons or NVIDIA.</li>
+  </ul>
+
+  <h2>7 · FAQ</h2>
+  <details><summary>Do I need to claim my gift?</summary><p>No. NVDA is sent straight to your wallet at drop time.</p></details>
+  <details><summary>I bought on another wallet and moved it. Am I Naughty?</summary><p>Moving $SANTA out of a wallet counts as moving, so that wallet is Naughty for the current drop. The receiving wallet counts from the next snapshot.</p></details>
+  <details><summary>Why NVDA?</summary><p>Because Santa trades stocks now. The pool is paired with tokenized NVDA, so fees arrive in NVDA and gifts go out in NVDA.</p></details>
+  <details><summary>Where can I check my status?</summary><p>On the Home page, slide "Naughty or Nice": paste your wallet and Santa tells you.</p></details>
+
+  <p class="note" style="margin-top:40px">Every claim on this page is checked live on <a href="/proof">/proof</a>.</p>
+  <footer class="foot"><span>© 2026 Stock Santa</span><a href="https://github.com/stocksantaxyz/stock-santa" target="_blank" rel="noopener">Source on GitHub</a><a href="/">Back to the sleigh</a></footer>
+</main>
+<script>
+(() => { const C = window.SANTA || {}, E = C.explorer || 'https://robinhoodchain.blockscout.com', $ = (i) => document.getElementById(i);
+  const link = (a) => `<a href="${E}/address/${a}" target="_blank" rel="noopener">${a}</a>`;
+  if (C.ca) { $('dCa').innerHTML = link(C.ca); $('dCa2').innerHTML = link(C.ca); }
+  fetch('/api/santa').then((r) => r.ok ? r.json() : null).then((v) => { if (!v) return;
+    if (v.ca) { $('dCa').innerHTML = link(v.ca); $('dCa2').innerHTML = link(v.ca); }
+    if (v.sack && v.sack.address) $('dSack').innerHTML = link(v.sack.address);
+    if (v.coalContract) $('dCoal').innerHTML = link(v.coalContract) + ' · <a href="/contracts/SantaCoal.sol" target="_blank" rel="noopener">source code</a>';
+  }).catch(() => {});
+})();
+</script>
+</body>
+</html>

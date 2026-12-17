@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stock Santa · $SANTA</title>
+<meta name="description" content="Santa stopped giving toys. Every trade of $SANTA fills Santa's Sack with tokenized NVDA, and every night until Christmas he gifts it to the Nice list on Robinhood Chain.">
+<meta property="og:title" content="Stock Santa · $SANTA">
+<meta property="og:description" content="Santa stopped giving toys. He gives NVDA now. Advent drops every night at 9 PM PT, Big Drop on Christmas.">
+<meta property="og:image" content="https://__DOMAIN__/assets/og.jpg">
+<meta property="og:url" content="https://__DOMAIN__/">
+<meta name="twitter:image" content="https://__DOMAIN__/assets/og.jpg">
+<link rel="canonical" href="https://__DOMAIN__/">
+<meta name="theme-color" content="#05060a">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/assets/favicon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<script src="/config.js"></script>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+
+<header class="top">
+  <a class="brand" href="#home"><span>STOCK</span><b>SANTA.</b></a>
+  <nav class="menu" aria-label="Sections">
+    <a href="#home" class="on">Home</a><a href="#sack">The Sack</a><a href="#list">Naughty or Nice</a><a href="#gifts">Gift Log</a><a href="#how">How it works</a>
+  </nav>
+  <div class="topr"><a class="xtop" href="https://github.com/stocksantaxyz/stock-santa" target="_blank" rel="noopener" aria-label="Stock Santa source on GitHub"><svg viewBox="0 0 24 24"><path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6 4.6-1.5 7.9-5.8 7.9-10.9C23.5 5.7 18.3.5 12 .5z"/></svg></a><a class="xtop" id="xTop" href="https://x.com/stocksantaxyz" target="_blank" rel="noopener" aria-label="Stock Santa on X"><svg viewBox="0 0 24 24"><path d="M18.9 2H22l-6.8 7.8L23 22h-6.2l-4.8-6.3L6.4 22H3.3l7.3-8.3L1 2h6.3l4.4 5.8zM17.8 20h1.7L6.3 3.9H4.5z"/></svg></a>
+<button class="burger" aria-label="Open menu" id="burger"><i></i><i></i><i></i></button></div>
+</header>
+
+<aside class="rail" aria-hidden="true"><span id="railNow">01</span><div class="track"><div class="fill" id="railFill"></div></div><span>05</span></aside>
+
+<main id="scroller">
+  <!-- 01 -->
+  <section class="slide hero" id="home" data-n="1">
+    <div class="scene" aria-hidden="true"><picture><source media="(max-width: 760px)" srcset="/assets/hero-m.webp"><img src="/assets/hero.jpg" alt="" fetchpriority="high"></picture><div class="shade"></div></div>
+    <div class="hero-copy">
+      <p class="eyebrow">I'm dreaming of a</p>
+      <h1>STOCK SANTA</h1>
+      <p class="lede">Santa stopped giving toys. Every trade fills his sack with tokenized <b>NVDA</b>, and every night until Christmas he gifts it to the <b>Nice list</b>.</p>
+      <div class="cta">
+        <a class="btn solid" id="buyBtn" href="#how" data-buy>Launching soon</a>
+        <button class="btn ghost" id="caBtn" type="button"><span class="k">CA</span><span id="caText">posted at launch</span></button>
+      </div>
+      <div class="next"><span class="k">Next drop</span><b id="nextLabel">Advent door 1 of 7</b><span class="clock" id="nextClock">--:--:--</span></div>
+    </div>
+    <div class="scroll-hint"><span>Scroll</span><i></i></div>
+  </section>
+
+  <!-- 02 -->
+  <section class="slide" id="sack" data-n="2">
+    <div class="wrap two">
+      <div>
+        <p class="eyebrow">02 · Santa's Sack</p>
+        <h2>The sack fills<br>itself.</h2>
+        <p class="body">$SANTA trades against tokenized NVDA on Pons. The creator fee of every buy and sell is paid in NVDA, straight into Santa's Sack. Nobody tops it up and nobody can take it out except the drop itself.</p>
+        <div class="split">
+          <div><b>80%</b><span>gifted as NVDA to the Nice list, pro rata to $SANTA held</span></div>
+          <div><b>20%</b><span>coal: buys $SANTA and sends it to 0x…dEaD</span></div>
+        </div>
+      </div>
+      <div class="card sackcard">
+        <img class="sackimg" src="/assets/sack.webp" alt="Santa's sack full of gold stock certificates" loading="lazy">
+        <div class="sparks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="sackhead"><span class="k">In the sack now</span><a id="sackLink" target="_blank" rel="noopener" class="mono small">wallet</a></div>
+        <div class="big"><span id="sackNvda">0.0000</span><small>NVDA</small></div>
+        <div class="row3">
+          <div><span class="k">Waiting to claim</span><b id="sackClaim">0</b></div>
+          <div><span class="k">Gifted so far</span><b id="giftedTotal">0</b></div>
+          <div><span class="k">Coal burned</span><b id="coalTotal">0</b></div>
+          <div class="snapline"><span class="k">Last snapshot</span><b id="snapAt">6 h before Door 1</b></div>
+        </div>
+        <ol class="calendar" id="calendar"></ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 -->
+  <section class="slide" id="list" data-n="3">
+    <div class="wrap listgrid">
+      <div class="listcol">
+        <p class="eyebrow">03 · Naughty or Nice</p>
+        <h2>He checks it twice.<br>Onchain.</h2>
+        <p class="body narrow">Hold at least <b id="minHold">250,000</b> $SANTA from the snapshot to the drop and don't sell or move any in between: you are Nice and get your share. Bought after the snapshot? That part counts from the next drop. Sold or moved? Naughty for this drop.</p>
+        <form class="checker" id="checker" autocomplete="off">
+          <input id="addr" placeholder="Paste your wallet address 0x…" spellcheck="false" aria-label="Wallet address">
+          <button class="btn solid" type="submit">Check my list</button>
+        </form>
+        <p class="verdict" id="verdict" aria-live="polite"></p>
+        <div class="lists">
+          <div class="card"><div class="lh"><span>Nice</span><b id="niceCount">0</b></div><ul id="niceList" class="mono"></ul></div>
+          <div class="card naughty"><div class="lh"><span>Naughty</span><b id="naughtyCount">0</b></div><ul id="naughtyList" class="mono"></ul></div>
+        </div>
+      </div>
+      <figure class="santa-fig" id="santaFig" aria-hidden="true">
+        <div class="halo"></div>
+        <svg class="candles" id="candles" viewBox="0 0 460 340" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="santa-move" id="santaMove">
+          <div class="santa" id="santa"><img src="/assets/santa.webp" alt="" loading="lazy" width="857" height="953"><span class="shine"></span></div>
+        </div>
+        <figcaption class="bubble" id="bubble">Paste your wallet. I'll check.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- 04 -->
+  <section class="slide" id="gifts" data-n="4">
+    <div class="wrap">
+      <p class="eyebrow">04 · Gift Log</p>
+      <h2>Every gift has<br>a receipt.</h2>
+      <p class="body narrow">Each drop claims the sack, sends NVDA to every Nice wallet and burns the coal, all from public wallets. Every line links to its transaction.</p>
+      <div id="log" class="log"><div class="empty card"><svg class="gift" viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="28" width="44" height="30" rx="3" fill="#15171f" stroke="#d9b36a" stroke-width="2"/><rect x="29" y="28" width="6" height="30" fill="#d9b36a"/><g class="lid"><rect x="6" y="18" width="52" height="12" rx="3" fill="#1d2029" stroke="#d9b36a" stroke-width="2"/><rect x="29" y="18" width="6" height="12" fill="#d9b36a"/><path d="M32 18c-6-10-16-8-13-2 2 3 8 3 13 2zm0 0c6-10 16-8 13-2-2 3-8 3-13 2z" fill="none" stroke="#d9b36a" stroke-width="2"/></g></svg><span>The first door opens <b id="firstDoor">Dec 18 · 9:00 PM PT</b>. Receipts appear here the moment it runs.</span></div></div>
+    </div>
+  </section>
+
+  <!-- 05 -->
+  <section class="slide" id="how" data-n="5">
+    <div class="wrap">
+      <p class="eyebrow">05 · How it works</p>
+      <h2>Seven doors.<br>One Big Drop.</h2>
+      <div class="steps">
+        <div class="step"><i>01</i><h3>Buy $SANTA</h3><p>On Pons, paired with tokenized NVDA. Every trade pays a creator fee in NVDA into Santa's Sack.</p></div>
+        <div class="step"><i>02</i><h3>Stay Nice</h3><p>Hold the minimum from the snapshot (6 h before Door 1, then right after every drop) and don't sell or move.</p></div>
+        <div class="step"><i>03</i><h3>9 PM PT</h3><p>Advent doors Dec 18 to 24. 80% of the sack goes out as NVDA, 20% buys $SANTA as coal and burns it.</p></div>
+        <div class="step"><i>04</i><h3>Christmas</h3><p>The Big Drop on Dec 25. After that the sack keeps filling and Santa drops every Sunday.</p></div>
+      </div>
+      <div class="facts card">
+        <div><span class="k">Token</span><a id="fToken" class="mono" target="_blank" rel="noopener">posted at launch</a></div>
+        <div><span class="k">Paired with</span><a class="mono" target="_blank" rel="noopener" id="fNvda">NVDA</a></div>
+        <div><span class="k">Santa's Sack</span><a id="fSack" class="mono" target="_blank" rel="noopener">—</a></div>
+        <div><span class="k">Dev bag</span><a id="fDev" class="mono" target="_blank" rel="noopener">burned at launch</a></div>
+        <div><span class="k">Coal contract</span><a id="fCoal" class="mono" href="/contracts/SantaCoal.sol" target="_blank" rel="noopener">source code</a></div>
+      </div>
+      <p class="fine"><a href="/docs.html" class="doclink">Read the full rules, contracts and risks →</a> &nbsp; <a href="/proof" class="doclink">Check every claim live →</a><br>Gifts are only ever as big as the fees trading actually pays into the sack: no fixed amounts, no promises about price. NVDA here is the tokenized stock on Robinhood Chain. Not affiliated with Robinhood, Pons or NVIDIA. A meme, for fun.</p>
+      <footer class="foot">
+        <span>© 2026 Stock Santa · <a href="/docs.html" class="doclink">Docs &amp; rules</a> · <a href="/proof" class="doclink">Proof</a></span>
+        <div class="soc" id="soc" hidden><a href="https://github.com/stocksantaxyz/stock-santa" target="_blank" rel="noopener" aria-label="GitHub"><svg viewBox="0 0 24 24"><path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6 4.6-1.5 7.9-5.8 7.9-10.9C23.5 5.7 18.3.5 12 .5z"/></svg></a><a id="xLink" href="#" target="_blank" rel="noopener" aria-label="X"><svg viewBox="0 0 24 24"><path d="M18.9 2H22l-6.8 7.8L23 22h-6.2l-4.8-6.3L6.4 22H3.3l7.3-8.3L1 2h6.3l4.4 5.8zM17.8 20h1.7L6.3 3.9H4.5z"/></svg></a></div>
+      </footer>
+    </div>
+  </section>
+</main>
+
+<nav class="dots" aria-label="Slides" id="dots"></nav>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

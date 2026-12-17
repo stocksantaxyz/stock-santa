@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proof · Stock Santa</title>
+<meta name="description" content="Every claim Stock Santa makes, checked live against Robinhood Chain: the Pons launch, the NVDA pair, the fee wallet, the Sack, SantaCoal, the dev bag and every drop.">
+<link rel="canonical" href="https://__DOMAIN__/proof">
+<meta name="theme-color" content="#05060a">
+<link rel="icon" href="/assets/favicon.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+  body{overflow:auto;background:radial-gradient(1200px 520px at 80% -10%,#1a1d29,transparent),var(--bg)}
+  .doc{max-width:960px;margin:0 auto;padding:120px 20px 80px}
+  .doc h1{font-size:clamp(36px,6vw,64px);letter-spacing:.06em;margin-bottom:14px}
+  .score{display:flex;gap:18px;align-items:baseline;margin:26px 0 8px}
+  .score b{font-size:56px;font-weight:800}.score span{color:var(--dim)}
+  .claims{display:grid;gap:12px;margin-top:22px}
+  .claim{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+  .badge{grid-row:span 2;align-self:start;font:600 10px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;padding:7px 10px;border-radius:999px;border:1px solid}
+  .live{color:#a8f0bf;border-color:rgba(168,240,191,.5)}.fail{color:#f0a3a3;border-color:rgba(240,163,163,.6)}
+  .at-launch,.pending{color:#d9b36a;border-color:rgba(217,179,106,.5)}
+  .claim h3{font-size:16px;font-weight:700}
+  .claim p{color:#c4c5cf;font-size:14px;line-height:1.6;word-break:break-word}
+  .claim a{color:#fff;border-bottom:1px solid rgba(255,255,255,.35);font-family:var(--mono);font-size:12px}
+  .meta{color:var(--mute);font-size:12px;margin-top:18px;font-family:var(--mono)}
+  .top{background:linear-gradient(#05060a,rgba(5,6,10,0))}
+  @media (max-width:760px){.doc{padding-top:96px}.claim{grid-template-columns:1fr}.badge{justify-self:start;grid-row:auto}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><span>STOCK</span><b>SANTA.</b></a>
+  <nav class="menu" aria-label="Pages"><a href="/">Home</a><a href="/#sack">The Sack</a><a href="/#gifts">Gift Log</a><a href="/docs.html">Docs</a><a href="/proof" class="on">Proof</a></nav>
+  <span class="topr"><a class="xtop" href="https://github.com/stocksantaxyz/stock-santa" target="_blank" rel="noopener" aria-label="Stock Santa source on GitHub"><svg viewBox="0 0 24 24"><path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6 4.6-1.5 7.9-5.8 7.9-10.9C23.5 5.7 18.3.5 12 .5z"/></svg></a><a class="xtop" href="https://x.com/stocksantaxyz" target="_blank" rel="noopener" aria-label="Stock Santa on X"><svg viewBox="0 0 24 24"><path d="M18.9 2H22l-6.8 7.8L23 22h-6.2l-4.8-6.3L6.4 22H3.3l7.3-8.3L1 2h6.3l4.4 5.8zM17.8 20h1.7L6.3 3.9H4.5z"/></svg></a></span>
+</header>
+<main class="doc">
+  <p class="eyebrow">Proof</p>
+  <h1>Don't trust Santa. Check him.</h1>
+  <p class="body">Every claim on this site, checked live against Robinhood Chain each time you open this page. Each line links to the contract, wallet or transaction behind it. Raw data: <a class="doclink" href="/proof.json">/proof.json</a></p>
+  <div class="score"><b id="live">–</b><span id="of">checking the chain…</span></div>
+  <div class="claims" id="claims"></div>
+  <p class="meta" id="meta"></p>
+  <footer class="foot"><span>© 2026 Stock Santa</span><a href="https://github.com/stocksantaxyz/stock-santa" target="_blank" rel="noopener">Source on GitHub</a><a href="/docs.html">Docs &amp; rules</a></footer>
+</main>
+<script>
+(() => {
+  const $ = (i) => document.getElementById(i), esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const label = { live: 'Live', fail: 'Failed', 'at-launch': 'At launch', pending: 'Pending' };
+  fetch('/api/proof', { cache: 'no-store' }).then((r) => r.json()).then((p) => {
+    $('live').textContent = p.live + '/' + p.total; $('of').textContent = 'claims verified live on chain right now';
+    $('claims').innerHTML = p.claims.map((c) => `<div class="claim"><span class="badge ${esc(c.status)}">${esc(label[c.status] || c.status)}</span><h3>${esc(c.claim)}</h3><p>${esc(c.evidence)}${c.link ? ` <a href="${esc(c.link)}" target="_blank" rel="noopener">verify ↗</a>` : ''}</p></div>`).join('');
+    $('meta').textContent = 'Checked ' + new Date(p.checkedAt).toUTCString();
+  }).catch(() => { $('of').textContent = 'The proof service is not reachable right now. Try again in a minute.'; });
+})();
+</script>
+</body>
+</html>
